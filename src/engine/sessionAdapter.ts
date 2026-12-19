@@ -142,10 +142,13 @@ function groupBlock(g: ExerciseGroup): SessionBlock {
 
 // ---------- Running ----------
 
+/** Running warm-up: a checklist with no timers — tick each one off as you do it. */
 const RUN_WARMUP: WarmUpItem[] = [
-  { name: 'Warm-up flow', detail: 'Your usual warm-up flow, gradually raising the pace.', durationSec: 300 },
-  { name: 'Running drills', detail: 'A-march, A-skip, high knees — 2 × 20 m each.', durationSec: 150 },
-  { name: 'Build-ups', detail: '3 × 40 m at about 60%, 75% and 90%. Walk back.', durationSec: 150 },
+  { name: 'Warm-up flow', detail: '1 round of your usual warm-up flow, gradually raising the pace.' },
+  { name: 'A-march', detail: '2 × 20 m' },
+  { name: 'A-skip', detail: '2 × 20 m' },
+  { name: 'High knees', detail: '2 × 20 m' },
+  { name: 'Build-ups', detail: '3 × 40 m at about 60%, 75% and 90% — walk back between' },
 ];
 const STRETCH: WarmUpItem[] = [{ name: 'Walk & stretch', detail: 'Walk 2 minutes, then hip flexors, hamstrings, calves, adductors — 30 s each.', durationSec: 240 }];
 

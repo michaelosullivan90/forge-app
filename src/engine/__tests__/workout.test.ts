@@ -64,6 +64,12 @@ describe('step building', () => {
     expect(a.map((s) => (s.isRest ? 'rest' : s.subtitle.split(' ·')[0]))).toEqual(['A1', 'A2', 'rest', 'A1', 'A2', 'rest', 'A1', 'A2']);
   });
 
+  test('running warm-up is a tick-off checklist with no timers', () => {
+    const warm = steps.filter((s) => s.kind === 'warmup');
+    expect(warm.map((s) => s.title)).toEqual(['Warm-up flow', 'A-march', 'A-skip', 'High knees', 'Build-ups']);
+    expect(warm.every((s) => s.timer === null)).toBe(true);
+  });
+
   test('indices are sequential', () => {
     steps.forEach((s, i) => expect(s.index).toBe(i));
   });

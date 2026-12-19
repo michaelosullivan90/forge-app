@@ -58,7 +58,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
       kind: 'warmup',
       blockTitle: 'Warm-up',
       title: w.name,
-      subtitle: w.durationSec ? `${Math.round(w.durationSec / 60)} min` : 'Complete, then tap Done',
+      subtitle: w.durationSec ? `${Math.round(w.durationSec / 60)} min` : 'Tap Done when finished',
       detail: w.detail,
       cues: [],
       timer: w.durationSec ? { mode: 'countdown', seconds: w.durationSec } : null,
