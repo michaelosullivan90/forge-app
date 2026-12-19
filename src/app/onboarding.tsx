@@ -15,12 +15,12 @@ import {
   EQUIPMENT_LABEL,
   EXPERIENCE,
   FITNESS,
-  GOAL,
   GYM_ACCESS,
   LIMITATION_LABEL,
   PATHWAY,
   POSITION_LABEL,
   RUNNING_BASE,
+  WANTS,
   SPORT_LABEL,
 } from '@/data/labels';
 import { GYM_ACCESS_EQUIPMENT, MIN_TRAINING_DAYS, maxSessionsFor, pathwayReason, recommendedSessions, recommendPathway, weeklyStructure } from '@/engine/pathway';
@@ -28,7 +28,9 @@ import { positionProfile } from '@/data/positions';
 import { SLOT_SUMMARY } from '@/data/slotLabels';
 import { useStore } from '@/state/AppStore';
 import { colors, radius, spacing } from '@/theme/tokens';
-import type { Equipment, Experience, FitnessLevel, Goal, GymAccess, Limitation, Pathway, Position, Profile, RunningBase, Sport, Weekday } from '@/types';
+import type { Equipment, Experience, FitnessLevel, GymAccess, Limitation, Pathway, PlayerWant, Position, Profile, RunningBase, Sport, Weekday } from '@/types';
+import { DEFAULT_MAX_SPEED, formatKmh, MAX_SPEED_OPTIONS } from '@/engine/running';
+import { positionBlock } from '@/engine/weekPlan';
 import { addDays, formatShortDate, mondayOf, WEEKDAY_SHORT } from '@/utils/date';
 
 type Draft = Omit<Profile, 'createdAt'> & { createdAt?: string };
@@ -61,6 +63,8 @@ export default function Onboarding() {
       runningBase: 'moderate',
       clubTrainingDays: [],
       preferredSessions: 4,
+      wants: [],
+      maxSpeedMps: null,
     },
   );
   const [pathwayTouched, setPathwayTouched] = useState(isEdit);
@@ -184,8 +188,8 @@ export default function Onboarding() {
               <Chip key={p} label={POSITION_LABEL[p]} selected={draft.position === p} onPress={() => set('position', p)} />
             ))}
           </Row>
-          <Notice tone="info" title={`What changes for ${positionProfile(draft.sport, draft.position).line}`}>
-            {`${positionProfile(draft.sport, draft.position).emphasis} Everyone keeps the same balanced foundation. ${positionProfile(draft.sport, draft.position).evidenceNote}`}
+          <Notice tone="info" title={positionBlock(draft.position, draft.sport).title}>
+            {`${positionBlock(draft.position, draft.sport).why} Your speed day gets a short block of these movements; everyone keeps the same core sessions. ${positionProfile(draft.sport, draft.position).evidenceNote}`}
           </Notice>
         </>
       )}
@@ -206,16 +210,32 @@ export default function Onboarding() {
             <OptionCard key={r} title={RUNNING_BASE[r].label} description={RUNNING_BASE[r].description} selected={draft.runningBase === r} onPress={() => set('runningBase', r)} />
           ))}
           <Text variant="caption" tone="muted">
-            Your recent running sets how much running FORGE prescribes — whichever pathway you choose.
+            With little recent running, FORGE starts with fewer running sets in weeks 1–4.
+          </Text>
+          <Label text="Max sprint speed (sets your tempo distances)" />
+          <Row>
+            <Chip label="Not sure" selected={draft.maxSpeedMps === null} onPress={() => set('maxSpeedMps', null)} />
+            {MAX_SPEED_OPTIONS.map((v) => (
+              <Chip key={v} label={formatKmh(v)} selected={draft.maxSpeedMps === v} onPress={() => set('maxSpeedMps', v)} />
+            ))}
+          </Row>
+          <Text variant="caption" tone="muted">
+            {`From a GPS report if you have one. Not sure? FORGE uses ${formatKmh(DEFAULT_MAX_SPEED)} as an estimate — ask your coach.`}
           </Text>
         </>
       )}
 
       {step === 'goal' && (
         <>
-          <Heading title="Main goal" subtitle="Every pathway trains all qualities. Your goal helps FORGE explain where to focus your effort." />
-          {(Object.keys(GOAL) as Goal[]).map((g) => (
-            <OptionCard key={g} title={GOAL[g].label} description={GOAL[g].description} selected={draft.goal === g} onPress={() => set('goal', g)} />
+          <Heading title="What do you want most?" subtitle="Pick any. FORGE changes which sessions make your week and how long they are — the core sessions stay the same." />
+          {(Object.keys(WANTS) as PlayerWant[]).map((w) => (
+            <OptionCard
+              key={w}
+              title={WANTS[w].label}
+              description={WANTS[w].description}
+              selected={draft.wants.includes(w)}
+              onPress={() => set('wants', toggle(draft.wants, w))}
+            />
           ))}
         </>
       )}
@@ -380,7 +400,7 @@ function Summary({ draft }: { draft: Draft }) {
   const rows: [string, string][] = [
     ['Sport', `${SPORT_LABEL[draft.sport]} · ${POSITION_LABEL[draft.position]}`],
     ['Pathway', PATHWAY[draft.pathway].label],
-    ['Goal', GOAL[draft.goal].label],
+    ['Wants', draft.wants.length ? draft.wants.map((w) => WANTS[w].label).join(', ') : 'Balanced'],
     ['Equipment', GYM_ACCESS[draft.gymAccess].label],
     ['Running base', RUNNING_BASE[draft.runningBase].label],
     ['Days', [...draft.trainingDays].sort((a, b) => a - b).map((d) => WEEKDAY_SHORT[d]).join(', ')],

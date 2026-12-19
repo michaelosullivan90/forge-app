@@ -8,6 +8,8 @@
 
 export type Sport = 'football' | 'hurling';
 
+export type PlayerWant = 'speed' | 'engine' | 'strength' | 'injury-proofing' | 'short-sessions';
+
 export type Position =
   | 'goalkeeper'
   | 'full-back-line'
@@ -73,6 +75,10 @@ export interface Profile {
   clubTrainingDays: Weekday[];
   /** How many FORGE sessions the player wants per week (3–6). */
   preferredSessions: number;
+  /** What the player wants most from the off-season (multi-select). */
+  wants: PlayerWant[];
+  /** Max sprint speed in m/s, used for tempo distances. Null = not known (an estimate is used). */
+  maxSpeedMps: number | null;
   /** ISO date (YYYY-MM-DD) of the Monday that week 1 begins. */
   startDate: string;
   createdAt: string;
@@ -88,7 +94,17 @@ export type SessionCategory =
   | 'conditioning'
   | 'repeated-effort'
   | 'recovery'
-  | 'testing';
+  | 'testing'
+  // Core session library (the player's own sessions)
+  | 'speed'
+  | 'gym'
+  | 'plyometric'
+  | 'primer'
+  | 'pitch'
+  // MAS-based running
+  | 'interval'
+  | 'tempo'
+  | 'aerobic-capacity';
 
 export type Intensity = 'low' | 'moderate' | 'high';
 
@@ -172,6 +188,8 @@ export interface RunPrescription {
   completionCriteria?: string;
   lowImpactAlternative?: string;
   libraryId?: ConditioningType;
+  /** Rest after the last rep of this item before the next item (seconds). */
+  restAfterSec?: number;
 }
 
 export type ConditioningType =
@@ -203,6 +221,10 @@ export interface SessionBlock {
   kind: BlockKind;
   note?: string;
   items: BlockItem[];
+  /** Superset: one set of each exercise in turn, then rest. */
+  superset?: boolean;
+  /** Short label shown before exercises, e.g. "A" → A1, A2. */
+  label?: string;
 }
 
 export interface Session {
@@ -236,12 +258,18 @@ export interface Session {
   fieldAlternative?: { title: string; description: string; qualities: string; caveat: string };
 }
 
+/** Weekly session slots (stable keys, so completions stay linked if the schedule changes). */
 export type SlotKey =
-  | 'speed-lower'
-  | 'aerobic-upper'
-  | 'conditioning'
-  | 'strength-power'
-  | 'aerobic-easy'
+  | 'speed'
+  | 'speed2'
+  | 'strength'
+  | 'upper'
+  | 'interval'
+  | 'tempo'
+  | 'aerobic'
+  | 'plyo'
+  | 'hips'
+  | 'mas-test'
   | 'recovery';
 
 export interface ScheduledSession {

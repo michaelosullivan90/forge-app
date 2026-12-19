@@ -8,7 +8,7 @@
  *
  * DEMONSTRATION CONTENT — requires review by a qualified GAA S&C coach.
  */
-import type { ConditioningType, RunPrescription } from '@/types';
+import type { ConditioningType, RunIntensity, RunPrescription } from '@/types';
 import { distanceForTime, paceRangeFromMas } from '@/engine/targets';
 import { formatPaceRange } from '@/engine/gps';
 
@@ -446,3 +446,14 @@ export const FIELD_ALTERNATIVES: Partial<Record<ConditioningType, { title: strin
     caveat: 'Only for players already doing repeated-sprint sets.',
   },
 };
+
+export const RUN_INTENSITY_LABEL: Record<RunIntensity, string> = {
+  easy: 'Easy aerobic',
+  tempo: 'Controlled tempo',
+  threshold: 'Aerobic interval',
+  'high-intensity': 'High-intensity interval',
+  acceleration: 'Acceleration',
+  'max-speed': 'Max-speed exposure',
+  'repeated-effort': 'Repeated effort',
+};
+

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CATEGORY_LABEL, EQUIPMENT_LABEL, LIMITATION_LABEL } from '@/data/labels';
-import { RUN_INTENSITY_LABEL } from '@/data/sessionTemplates';
+import { RUN_INTENSITY_LABEL } from '@/data/conditioning';
 import { colors, radius, spacing } from '@/theme/tokens';
 import type { BlockItem, Limitation, Session, SessionBlock } from '@/types';
 import { formatDuration } from '@/utils/date';
@@ -61,7 +61,7 @@ function itemSummary(item: BlockItem): string {
   return item.optional ? 'Optional test' : 'Test';
 }
 
-function ItemRow({ item }: { item: BlockItem }) {
+function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.item}>
@@ -74,7 +74,7 @@ function ItemRow({ item }: { item: BlockItem }) {
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Row gap={spacing.xs}>
-            <Text variant="bodyStrong">{item.name}</Text>
+            <Text variant="bodyStrong">{prefix ? `${prefix}  ${item.name}` : item.name}</Text>
             {item.type === 'exercise' && item.substituted ? <Badge label="Equipment swap" tone="info" /> : null}
           </Row>
           <Text variant="small" tone="accent">
@@ -165,7 +165,7 @@ export function BlockView({ block }: { block: SessionBlock }) {
       ) : null}
       <View style={{ gap: spacing.sm }}>
         {block.items.map((item, i) => (
-          <ItemRow key={`${block.id}-${i}`} item={item} />
+          <ItemRow key={`${block.id}-${i}`} item={item} prefix={block.label && block.label.length <= 2 ? `${block.label}${i + 1}` : undefined} />
         ))}
       </View>
     </View>

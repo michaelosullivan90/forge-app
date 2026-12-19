@@ -25,7 +25,7 @@ Press `w` in the terminal to open a web preview in your browser.
 ## Checks
 
 ```powershell
-npm test            # 112 automated tests (wellness rules, programme engine, positions, targets, GPS, workout)
+npm test            # 107 automated tests (wellness rules, programme, sessions & MAS running, GPS, workout)
 npm run typecheck   # TypeScript
 npm run lint        # ESLint (Expo config)
 ```
@@ -42,6 +42,13 @@ npm run lint        # ESLint (Expo config)
 | `src/storage/` | Local on-device persistence (AsyncStorage) |
 | `src/components/` | Reusable UI, charts, session views |
 | `src/theme/tokens.ts` | Colours, spacing, typography |
+
+## Your sessions and MAS running
+
+- **Core sessions** (`src/data/coreSessions.ts`) are transcribed from your coach's sheets, laid out as Warm-up then Superset A/B/C/D. The guided workout runs supersets round by round (A1 → A2 → A3 → rest).
+- **Running** (`src/engine/running.ts`): MAS = 1200 m ÷ your 1200 m test time. Intervals (110–120% MAS), aerobic capacity (80–85% MAS) and tempo (70% of max sprint speed, minus the sheet's 7 m allowance) follow your sheets' progressions. Weeks 9–11 hold the week-8 level; week 12 is the retest (an assumption — confirm with your coach).
+- **Personalisation** (`src/engine/weekPlan.ts`): position-specific GAA movement blocks on speed days, session choice by position and by what the player wants, and sessions trimmed to about 45 min (35 with "Shorter sessions") without cutting speed work, main lifts or tests.
+- **Into the app** (`src/engine/sessionAdapter.ts`) so the guided workout, GPS, check-in and progress all work unchanged.
 
 ## Live GPS running
 

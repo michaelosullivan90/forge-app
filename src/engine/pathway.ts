@@ -7,7 +7,9 @@
  * Performance player coming back from a break is not given more volume just
  * because of a label.
  */
-import type { Capacity, Equipment, Experience, FitnessLevel, GymAccess, Pathway, Profile, SlotKey, Weekday } from '@/types';
+import type { Capacity, Equipment, Experience, FitnessLevel, GymAccess, Pathway, PlayerWant, Profile, SlotKey, Weekday } from '@/types';
+import { DEFAULT_MAX_SPEED } from './running';
+import { buildWeek, type PlanInput } from './weekPlan';
 
 export function recommendPathway(experience: Experience, fitness: FitnessLevel): Pathway {
   if (experience === 'novice') return 'club';
@@ -86,31 +88,50 @@ export interface WeeklyStructure {
   notes: string[];
 }
 
-/**
- * Chooses the week's sessions. The speed + lower-strength day is always kept
- * (it carries speed and strength); the conditioning day is dropped when club
- * training already uses the demanding-day budget. Extra days get low-load
- * sessions, never extra hard ones.
- */
-export function weeklyStructure(p: Profile): WeeklyStructure {
+/** Wants implied by the older single "goal" answer, used when the player hasn't picked any wants. */
+function wantsFor(p: Pick<Profile, 'wants' | 'goal'>): PlayerWant[] {
+  if (p.wants && p.wants.length) return p.wants;
+  if (p.goal === 'engine') return ['engine'];
+  if (p.goal === 'speed-power') return ['speed'];
+  if (p.goal === 'strength') return ['strength'];
+  return [];
+}
+
+/** Everything the week planner needs for one week, derived from the profile. */
+export function planInputFor(p: Profile, week: number, mas: number | null): { input: PlanInput; notes: string[] } {
   const notes: string[] = [];
   const available = forgeDays(p).length;
-  const count = Math.max(0, Math.min(p.preferredSessions, available, maxSessionsFor(p)));
-  const highForge = Math.max(1, demandingDayBudget(p) - p.clubTrainingDays.length);
-  const includeConditioning = highForge >= 2;
+  const sessionsPerWeek = Math.max(1, Math.min(p.preferredSessions, available, maxSessionsFor(p)));
+  const exclude: SlotKey[] = [];
+  if (p.clubTrainingDays.length >= 2) {
+    exclude.push('interval');
+    notes.push(`Your ${p.clubTrainingDays.length} club sessions cover high-intensity running, so FORGE leaves out its interval running session.`);
+  }
+  const hasGym = p.equipment.includes('barbell');
+  if (!hasGym) notes.push('No barbell gym: strength days use your Minimal Equipment Pitch Prep session instead.');
+  const reducedRunning = capacityFor(p) === 'low' && week <= 4;
+  if (capacityFor(p) === 'low') notes.push('Low recent running: weeks 1–4 use the first two running sets only, so volume builds gradually.');
+  if (p.preferredSessions > available) notes.push(`You asked for ${p.preferredSessions} sessions but only ${available} non-club days are available.`);
+  if (mas === null) notes.push('No 1200 m result yet — the test comes first, then your running distances are set from it.');
+  return {
+    input: {
+      week,
+      sport: p.sport,
+      position: p.position,
+      wants: wantsFor(p),
+      sessionsPerWeek,
+      mas,
+      maxSpeed: p.maxSpeedMps ?? DEFAULT_MAX_SPEED,
+      exclude,
+      hasGym,
+      reducedRunning,
+    },
+    notes,
+  };
+}
 
-  if (!includeConditioning && p.clubTrainingDays.length > 0) {
-    notes.push(
-      `Your ${p.clubTrainingDays.length} club session${p.clubTrainingDays.length > 1 ? 's' : ''} count as demanding days, so FORGE drops its own hard conditioning day and keeps speed, strength and aerobic work.`,
-    );
-  }
-  if (p.preferredSessions > available) {
-    notes.push(`You asked for ${p.preferredSessions} sessions but only ${available} non-club days are available.`);
-  }
-  if (p.preferredSessions > maxSessionsFor(p)) {
-    notes.push(`Your pathway uses up to ${maxSessionsFor(p)} FORGE sessions a week. Extra days stay as rest.`);
-  }
-
-  const order: SlotKey[] = ['speed-lower', ...(includeConditioning ? (['conditioning'] as SlotKey[]) : []), 'aerobic-upper', 'strength-power', 'aerobic-easy', 'recovery'];
-  return { slots: order.slice(0, count), notes };
+/** The sessions a typical week contains (week 3), for previews and the structure options card. */
+export function weeklyStructure(p: Profile, mas: number | null = 4): WeeklyStructure {
+  const { input, notes } = planInputFor(p, 3, mas);
+  return { slots: buildWeek(input).map((i) => i.key), notes };
 }

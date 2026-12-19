@@ -7,12 +7,12 @@
  * Penalties are simple, documented numbers so behaviour is predictable.
  */
 import type { Intensity, SlotKey, Weekday } from '@/types';
-import { SLOT_LOAD } from '@/data/sessionTemplates';
+import { SLOT_LOAD } from '@/data/slotLabels';
 
 export const PENALTIES = {
   /** Two demanding days back to back (club sessions count as demanding). */
   highHigh: 10,
-  /** Speed day straight after conditioning or club training (tired legs ruin sprint quality). */
+  /** Speed day straight after interval running, plyometrics or club training (tired legs ruin sprint quality). */
   speedAfterHard: 4,
   /** A moderate day next to a demanding day. */
   highModerate: 2,
@@ -47,7 +47,7 @@ export function scoreWeek(days: DayMap): number {
       if (la === 'high' && lb === 'high') score += PENALTIES.highHigh;
       else if ((la === 'high' && lb === 'moderate') || (la === 'moderate' && lb === 'high')) score += PENALTIES.highModerate;
       else if (la === 'moderate' && lb === 'moderate') score += PENALTIES.moderateModerate;
-      if ((a === 'conditioning' || a === 'club') && b === 'speed-lower') score += PENALTIES.speedAfterHard;
+      if ((a === 'interval' || a === 'plyo' || a === 'club') && (b === 'speed' || b === 'speed2')) score += PENALTIES.speedAfterHard;
       if (c) score += PENALTIES.threeInARow;
     }
   }

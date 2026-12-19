@@ -177,6 +177,23 @@ export const EVIDENCE: EvidenceEntry[] = [
     caveat: 'Specific durations are coaching choices.',
   },
   {
+    id: 'coach-sessions',
+    level: 'practitioner',
+    title: 'Your coach’s session sheets',
+    finding: 'The speed, strength, plyometric, primer and pitch sessions are transcribed from the session sheets you supplied, with their exercises, sets, reps and rests.',
+    application: 'Used as the core sessions. FORGE grouped exercises into Warm-up and Supersets A/B/C where the sheet did not, trims warm-ups and accessory work to keep sessions short, and adds a short position block on speed days.',
+    caveat: 'Coaching practice. The position blocks and supersets FORGE added are coaching reasoning, not validated research.',
+  },
+  {
+    id: 'mas-1200-method',
+    level: 'practitioner',
+    title: 'MAS from a 1200 m test and % of MAS running',
+    finding:
+      'Your running sheets set MAS as distance ÷ time and prescribe intervals at 110–120% of MAS and aerobic capacity runs at 80–85% of MAS. Bellenger et al. (2015) found average speed over 1.2–1.4 km time trials was higher than measured MAS, while 1.6–2.2 km trials matched it.',
+    application: 'FORGE calculates MAS as 1200 m ÷ your time and sets each rep distance from it, exactly as on your sheets.',
+    caveat: 'A 1200 m trial can slightly overestimate true MAS, so targets may feel a little hard. If you regularly miss distances, tell your coach.',
+  },
+  {
     id: 'tempo-practice',
     level: 'practitioner',
     title: 'Tempo running',

@@ -2,9 +2,7 @@
  * Builds a player's full 12-week programme from their profile.
  * Pure functions only — the same profile always produces the same programme.
  */
-import { TAPER, UNLOAD_WEEKS, WEEK_OBJECTIVES, WEEK_THEMES, phaseForWeek } from '@/data/phases';
-import { positionProfile } from '@/data/positions';
-import { SLOT_BUILDERS, buildRecovery, type BuildContext } from '@/data/sessionTemplates';
+import { UNLOAD_WEEKS, WEEK_OBJECTIVES, WEEK_THEMES, phaseForWeek } from '@/data/phases';
 import type {
   Profile,
   Programme,
@@ -16,7 +14,9 @@ import type {
   Weekday,
 } from '@/types';
 import { describePlacement, scheduleWeek } from './scheduler';
-import { capacityFor, readyForRepeatedSprints, weeklyStructure } from './pathway';
+import { capacityFor, planInputFor } from './pathway';
+import { planItemToSession, recoverySession } from './sessionAdapter';
+import { buildWeek, positionBlock } from './weekPlan';
 
 export const PROGRAMME_WEEKS = 12;
 
@@ -61,63 +61,37 @@ export function estimateDurationMin(session: Session): number {
 }
 
 export interface BuildOptions {
-  /** Estimated maximal aerobic speed (m/s) from the latest 2 km time trial. */
+  /** Maximal aerobic speed (m/s) from the latest 1200 m test. */
   mas?: number | null;
-}
-
-function contextFor(profile: Profile, week: number, hasStrengthPower: boolean, mas: number | null): BuildContext {
-  const isUnload = UNLOAD_WEEKS.includes(week);
-  return {
-    week,
-    pathway: profile.pathway,
-    experience: profile.experience,
-    capacity: capacityFor(profile),
-    sport: profile.sport,
-    position: profile.position,
-    positionProfile: positionProfile(profile.sport, profile.position),
-    equipment: profile.equipment,
-    phase: phaseForWeek(week),
-    isUnload,
-    volume: isUnload ? 0.6 : (TAPER[week] ?? 1),
-    theme: WEEK_THEMES[week],
-    objective: WEEK_OBJECTIVES[week],
-    mas,
-    hasStrengthPower,
-    readyForRepeatedSprints: readyForRepeatedSprints(profile),
-  };
-}
-
-function finalise(session: Session): Session {
-  return { ...session, durationMin: estimateDurationMin(session) };
 }
 
 export function buildProgramme(profile: Profile, options: BuildOptions = {}): Programme {
   const mas = options.mas ?? null;
-  const { slots, notes } = weeklyStructure(profile);
-  const placements = scheduleWeek(slots, profile.trainingDays, profile.clubTrainingDays);
-  const hasStrengthPower = slots.includes('strength-power');
+  const pb = positionBlock(profile.position, profile.sport);
   const weeks: ProgrammeWeek[] = [];
+  let structureNotes: string[] = [];
 
   for (let week = 1; week <= PROGRAMME_WEEKS; week++) {
-    const ctx = contextFor(profile, week, hasStrengthPower, mas);
+    const { input, notes } = planInputFor(profile, week, mas);
+    if (week === 1) structureNotes = notes.filter((n) => !n.startsWith('Low recent running') || capacityFor(profile) === 'low');
+    const phase = phaseForWeek(week);
+    const ctx = { week, phaseName: phase.name, theme: WEEK_THEMES[week], positionTitle: pb.title, positionWhy: pb.why };
+    const items = buildWeek(input);
+    const byKey = new Map(items.map((i) => [i.key, planItemToSession(i, ctx)]));
+    const placements = scheduleWeek(items.map((i) => i.key), profile.trainingDays, profile.clubTrainingDays);
     const sessions: ScheduledSession[] = placements
       .map((p) => {
         const { note, warning } = describePlacement(placements, p, profile.clubTrainingDays);
-        return {
-          session: finalise(SLOT_BUILDERS[p.slot](ctx)),
-          weekday: p.weekday,
-          scheduleNote: note,
-          scheduleWarning: warning,
-        };
+        return { session: byKey.get(p.slot)!, weekday: p.weekday, scheduleNote: note, scheduleWarning: warning };
       })
       .sort((a, b) => a.weekday - b.weekday);
-    weeks.push({ week, phase: ctx.phase, isUnload: ctx.isUnload, theme: ctx.theme, objective: ctx.objective, sessions });
+    weeks.push({ week, phase, isUnload: UNLOAD_WEEKS.includes(week), theme: WEEK_THEMES[week], objective: WEEK_OBJECTIVES[week], sessions });
   }
   return {
     pathway: profile.pathway,
     capacity: capacityFor(profile),
     clubDays: [...profile.clubTrainingDays].sort((a, b) => a - b),
-    structureNotes: notes,
+    structureNotes,
     mas,
     weeks,
   };
@@ -153,7 +127,7 @@ export function reducedVariant(session: Session): Session {
         return item;
       }),
     }));
-  const variant: Session = {
+  return {
     ...session,
     id: `${session.id}--reduced`,
     title: `Reduced: ${session.title}`,
@@ -161,18 +135,13 @@ export function reducedVariant(session: Session): Session {
     blocks,
     variantOf: session.id,
     testIds: undefined,
+    durationMin: Math.max(15, Math.round((session.durationMin * 0.65) / 5) * 5),
   };
-  return finalise(variant);
 }
 
-export function recoveryVariant(profile: Profile, planned: Session | null, week: number): Session {
-  const ctx = contextFor(profile, Math.min(PROGRAMME_WEEKS, Math.max(1, week)), true, null);
-  const base = buildRecovery(ctx);
-  return finalise({
-    ...base,
-    id: planned ? `${planned.id}--recovery` : `w${ctx.week}-recovery-alt`,
-    variantOf: planned?.id,
-  });
+export function recoveryVariant(_profile: Profile, planned: Session | null, week: number): Session {
+  const w = Math.min(PROGRAMME_WEEKS, Math.max(1, week));
+  return recoverySession(w, planned ? `${planned.id}--recovery` : `w${w}-recovery-alt`, planned?.id);
 }
 
 /** Resolves any session id, including adjusted variants. */

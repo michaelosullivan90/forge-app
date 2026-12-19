@@ -1,5 +1,5 @@
 /** Human-readable labels for profile options and session categories. */
-import type { RunningBase, Equipment, Experience, FitnessLevel, Goal, GymAccess, Limitation, Pathway, Position, SessionCategory, Sport } from '@/types';
+import type { PlayerWant, RunningBase, Equipment, Experience, FitnessLevel, Goal, GymAccess, Limitation, Pathway, Position, SessionCategory, Sport } from '@/types';
 
 export const SPORT_LABEL: Record<Sport, string> = { football: 'Gaelic football', hurling: 'Hurling' };
 
@@ -94,4 +94,20 @@ export const CATEGORY_LABEL: Record<SessionCategory, string> = {
   'repeated-effort': 'Repeated effort',
   recovery: 'Recovery',
   testing: 'Testing',
+  speed: 'Speed',
+  gym: 'Strength',
+  plyometric: 'Plyometrics',
+  primer: 'Primer',
+  pitch: 'Pitch prep',
+  interval: 'Interval running',
+  tempo: 'Extensive tempo',
+  'aerobic-capacity': 'Aerobic capacity',
+};
+
+export const WANTS: Record<PlayerWant, { label: string; description: string }> = {
+  speed: { label: 'Speed', description: 'Extra plyometric and sprint days' },
+  engine: { label: 'Engine', description: 'More aerobic capacity and tempo running' },
+  strength: { label: 'Strength', description: 'Upper-body strength day kept in the week' },
+  'injury-proofing': { label: 'Stay injury-free', description: 'Hip, groin and hinge robustness session' },
+  'short-sessions': { label: 'Shorter sessions', description: 'Sessions capped at about 35 minutes' },
 };

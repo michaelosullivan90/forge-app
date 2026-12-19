@@ -20,4 +20,6 @@ export const baseProfile: Profile = {
   runningBase: 'moderate',
   clubTrainingDays: [],
   preferredSessions: 4,
+  wants: [],
+  maxSpeedMps: null,
 };

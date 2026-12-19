@@ -1,11 +1,34 @@
-import type { SlotKey } from '@/types';
+import type { Intensity, SlotKey } from '@/types';
 
 /** Short names for each weekly session type. */
 export const SLOT_SUMMARY: Record<SlotKey, string> = {
-  'speed-lower': 'Speed + leg strength',
-  conditioning: 'Conditioning',
-  'aerobic-upper': 'Aerobic run + upper body',
-  'strength-power': 'Strength & power',
-  'aerobic-easy': 'Easy run',
+  speed: 'Speed',
+  speed2: 'Second speed day',
+  strength: 'Strength & power',
+  upper: 'Upper body',
+  interval: 'Interval running',
+  tempo: 'Extensive tempo',
+  aerobic: 'Aerobic capacity',
+  plyo: 'Plyometrics',
+  hips: 'Hip & robustness',
+  'mas-test': '1200 m test',
   recovery: 'Recovery',
+};
+
+/**
+ * Load category used by the scheduler to keep demanding days apart.
+ * Speed, heavy lower-body strength, plyometrics, interval running and tests are demanding.
+ */
+export const SLOT_LOAD: Record<SlotKey, Intensity> = {
+  speed: 'high',
+  speed2: 'high',
+  strength: 'high',
+  plyo: 'moderate',
+  interval: 'high',
+  'mas-test': 'high',
+  aerobic: 'moderate',
+  upper: 'moderate',
+  tempo: 'low',
+  hips: 'low',
+  recovery: 'low',
 };

@@ -1,128 +1,74 @@
 import { describe, expect, test } from '@jest/globals';
-import type { CheckIn, Completion, Profile, RunPrescription, Session, TestResult } from '@/types';
+import type { CheckIn, Completion, Position, Profile, TestResult } from '@/types';
 import { buildProgramme } from '../programme';
-import { latestMas, masFromTimeTrial } from '../targets';
+import { latestMas } from '../targets';
 import { progressionAdvice } from '../adaptation';
 import { evaluateCheckIn } from '../wellness';
-import { plyoStage } from '@/data/strength';
-import { positionProfile } from '@/data/positions';
+import { positionBlock } from '../weekPlan';
 import { baseProfile } from '../testFixtures';
 
 const P = (o: Partial<Profile>): Profile => ({ ...baseProfile, ...o });
-const runs = (s: Session) => s.blocks.flatMap((b) => b.items).filter((i): i is RunPrescription => i.type === 'run');
-const session = (p: Profile, week: number, slot: string, mas: number | null = null) =>
-  buildProgramme(p, { mas }).weeks[week - 1].sessions.find((s) => s.session.slot === slot)!.session;
-const condReps = (p: Profile, w: number) => runs(session(p, w, 'conditioning')).reduce((n, r) => n + r.sets * r.repsPerSet, 0);
-const speedReps = (p: Profile, w: number) =>
-  runs(session(p, w, 'speed-lower')).filter((r) => r.libraryId === 'acceleration' || r.libraryId === 'max-speed').reduce((n, r) => n + r.sets * r.repsPerSet, 0);
+const slots = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.map((s) => s.session.slot);
+const speedDay = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.find((s) => s.session.slot === 'speed')!.session;
 
-describe('position-specific emphasis (Gaelic football)', () => {
-  test('midfielders get more aerobic interval volume than full-forwards', () => {
-    expect(condReps(P({ position: 'midfield' }), 4)).toBeGreaterThan(condReps(P({ position: 'full-forward-line' }), 4));
+describe('position-specific GAA movement', () => {
+  const positions: Position[] = ['goalkeeper', 'full-back-line', 'half-back-line', 'midfield', 'half-forward-line', 'full-forward-line'];
+
+  test('each position gets its own movement block on the speed day', () => {
+    const blocks = positions.map((position) => speedDay(P({ position })).blocks.find((b) => b.label === 'P')!.title);
+    expect(new Set(blocks).size).toBe(6);
   });
 
-  test('full-forwards get extra speed reps', () => {
-    expect(speedReps(P({ position: 'full-forward-line' }), 5)).toBeGreaterThan(speedReps(P({ position: 'midfield' }), 5));
-  });
-
-  test('full-backs get deceleration / change-of-direction work', () => {
-    const s = session(P({ position: 'full-back-line' }), 4, 'speed-lower');
-    expect(runs(s).some((r) => r.libraryId === 'change-of-direction')).toBe(true);
-    const mid = session(P({ position: 'midfield' }), 4, 'speed-lower');
-    expect(runs(mid).some((r) => r.libraryId === 'change-of-direction')).toBe(false);
-  });
-
-  test('half lines get an extra repeated-effort set in week 9', () => {
-    const half = runs(session(P({ position: 'half-forward-line' }), 9, 'conditioning'))[0];
-    const full = runs(session(P({ position: 'full-forward-line' }), 9, 'conditioning'))[0];
-    expect(half.sets).toBeGreaterThan(full.sets);
-  });
-
-  test('goalkeepers get much lower conditioning volume and explosive work later', () => {
-    expect(condReps(P({ position: 'goalkeeper' }), 3)).toBeLessThan(condReps(P({ position: 'midfield' }), 3));
-    expect(runs(session(P({ position: 'goalkeeper' }), 8, 'conditioning'))[0].libraryId).toBe('gk-explosive');
-  });
-
-  test('position changes emphasis but keeps the shared foundation', () => {
-    const gk = session(P({ position: 'goalkeeper' }), 5, 'speed-lower');
-    const mid = session(P({ position: 'midfield' }), 5, 'speed-lower');
-    const lifts = (s: Session) => s.blocks.find((b) => b.id === 'strength')!.items.map((i) => (i.type === 'exercise' ? i.exerciseId : ''));
-    expect(lifts(gk)).toEqual(lifts(mid));
-  });
-
-  test('every position is labelled with its evidence level', () => {
-    for (const pos of ['goalkeeper', 'full-back-line', 'half-back-line', 'midfield', 'half-forward-line', 'full-forward-line'] as const) {
-      expect(positionProfile('football', pos).evidenceNote.length).toBeGreaterThan(5);
-      expect(positionProfile('hurling', pos).evidence.length).toBeGreaterThan(0);
+  test('backs and goalkeepers always get the acceleration & COD day', () => {
+    for (const w of [2, 3, 4]) {
+      expect(speedDay(P({ position: 'full-back-line' }), w).title).toBe('Acceleration & Change of Direction');
+      expect(speedDay(P({ position: 'goalkeeper' }), w).title).toBe('Acceleration & Change of Direction');
     }
+    expect(speedDay(P({ position: 'midfield' }), 4).title).toBe('Max Velocity Day');
   });
 
-  test('hurling differences are smaller than football differences', () => {
-    const spread = (sport: 'football' | 'hurling') =>
-      positionProfile(sport, 'midfield').conditioningVolume - positionProfile(sport, 'full-forward-line').conditioningVolume;
-    expect(spread('hurling')).toBeLessThan(spread('football'));
+  test('hurlers add rotational striking power', () => {
+    expect(positionBlock('midfield', 'hurling').exercises.some((e) => e.tags.includes('rotation'))).toBe(true);
+    expect(positionBlock('midfield', 'football').exercises.some((e) => e.tags.includes('rotation'))).toBe(false);
   });
 
-  test('hurlers get shoulder and grip accessories', () => {
-    const ids = buildProgramme(P({ sport: 'hurling' })).weeks[1].sessions.flatMap((s) =>
-      s.session.blocks.flatMap((b) => b.items.map((i) => (i.type === 'exercise' ? i.exerciseId : ''))),
-    );
-    expect(ids).toEqual(expect.arrayContaining(['band-external-rotation', 'farmer-carry']));
-  });
-});
-
-describe('plyometric gating', () => {
-  const ctx = (o: Partial<{ week: number; experience: Profile['experience']; pathway: Profile['pathway'] }>) =>
-    ({ week: 1, experience: 'intermediate', pathway: 'performance', ...o }) as Parameters<typeof plyoStage>[0];
-
-  test('everyone starts with landing skills', () => {
-    expect(plyoStage(ctx({ week: 1 }))).toBe(1);
-  });
-  test('reactive plyometrics only for Performance, non-novice athletes later in the block', () => {
-    expect(plyoStage(ctx({ week: 8 }))).toBe(3);
-    expect(plyoStage(ctx({ week: 8, pathway: 'club' }))).toBe(2);
-    expect(plyoStage(ctx({ week: 8, experience: 'novice' }))).toBe(2);
-    expect(plyoStage(ctx({ week: 5, experience: 'novice' }))).toBe(1);
-  });
-  test('plyometric blocks state their contact count', () => {
-    const s = session(baseProfile, 2, 'speed-lower');
-    expect(s.blocks.find((b) => b.id === 'plyo')?.note).toMatch(/\d+ ground contacts/);
+  test('position shifts the week', () => {
+    expect(slots(P({ position: 'midfield' }))).toContain('aerobic');
+    expect(slots(P({ position: 'half-back-line' }))).toContain('tempo');
+    expect(slots(P({ position: 'goalkeeper' }))).toContain('plyo');
   });
 });
 
-describe('personal running targets', () => {
-  const tt = (value: number, date: string): TestResult => ({ id: date, testId: 'time-trial-2km', date, value, notes: '', createdAt: `${date}T10:00:00Z` });
-
-  test('MAS is estimated from a 2 km time trial', () => {
-    expect(masFromTimeTrial(480)).toBeCloseTo(4.17, 2); // 8:00
-    expect(masFromTimeTrial(60)).toBeNull(); // implausible
+describe('player wants', () => {
+  const ff = (wants: Profile['wants']) => P({ position: 'full-forward-line', wants });
+  test('each want changes what is in the week', () => {
+    expect(slots(ff(['engine']))).toContain('aerobic');
+    expect(slots(ff(['speed']))).toContain('plyo');
+    expect(slots(ff(['injury-proofing']))).toContain('hips');
+    expect(slots(ff(['strength']))).toContain('upper');
   });
+  test('shorter sessions really are shorter', () => {
+    const total = (p: Profile) => buildProgramme(p, { mas: 4 }).weeks[2].sessions.reduce((t, s) => t + s.session.durationMin, 0);
+    expect(total(P({ wants: ['short-sessions'] }))).toBeLessThan(total(P({ wants: [] })));
+  });
+  test('older profiles without wants fall back to their goal', () => {
+    expect(slots(P({ position: 'full-forward-line', wants: [], goal: 'engine' }))).toContain('aerobic');
+  });
+});
 
-  test('latest valid time trial is used', () => {
-    expect(latestMas([tt(500, '2026-01-05'), tt(470, '2026-02-10')])).toBeCloseTo(2000 / 470, 3);
+describe('MAS from the 1200 m test', () => {
+  const r = (testId: string, value: number, date: string): TestResult => ({ id: `${testId}-${date}`, testId, date, value, notes: '', createdAt: `${date}T10:00:00Z` });
+  test('uses the latest 1200 m result', () => {
+    expect(latestMas([r('time-trial-1200', 300, '2026-01-05'), r('time-trial-1200', 275, '2026-02-10')])).toBeCloseTo(1200 / 275, 4);
+  });
+  test('ignores implausible values and falls back to an older 2 km result', () => {
+    expect(latestMas([r('time-trial-1200', 30, '2026-02-10'), r('time-trial-2km', 480, '2026-01-05')])).toBeCloseTo(2000 / 480, 4);
     expect(latestMas([])).toBeNull();
-  });
-
-  test('tempo stays effort-based (judged against sprint speed, not MAS)', () => {
-    expect(runs(session(baseProfile, 2, 'conditioning', 4.4))[0].target).toBeUndefined();
-  });
-
-  test('midfield aerobic emphasis is applied once, not doubled', () => {
-    const mid = runs(session(P({ position: 'midfield' }), 4, 'conditioning'))[0].repsPerSet;
-    const std = runs(session(P({ position: 'half-back-line', }), 4, 'conditioning'))[0].repsPerSet;
-    expect(mid - std).toBeLessThanOrEqual(1);
-  });
-
-  test('targets appear in interval sessions only when MAS is known', () => {
-    const mas = 2000 / 480;
-    expect(runs(session(baseProfile, 4, 'conditioning', mas))[0].target).toMatch(/Cover about \d+–\d+ m/);
-    expect(runs(session(baseProfile, 4, 'conditioning'))[0].target).toBeUndefined();
-    expect(runs(session(baseProfile, 7, 'conditioning', mas))[0].target).toMatch(/m per rep/);
   });
 });
 
 describe('progression advice (response-based)', () => {
-  const programme = buildProgramme(baseProfile);
+  const programme = buildProgramme(baseProfile, { mas: 4 });
   const week2 = programme.weeks[1].sessions;
   const today = '2026-01-18'; // Sunday of week 2
   const completion = (sessionId: string, rpe: number, date: string): Completion => ({

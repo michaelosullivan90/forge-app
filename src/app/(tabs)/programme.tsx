@@ -8,7 +8,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { CATEGORY_LABEL, PATHWAY } from '@/data/labels';
-import { positionProfile } from '@/data/positions';
+import { positionBlock } from '@/engine/weekPlan';
 import { SLOT_SUMMARY } from '@/data/slotLabels';
 import { CAPACITY_LABEL, maxSessionsFor, weeklyStructure } from '@/engine/pathway';
 import { formatMas } from '@/engine/targets';
@@ -48,16 +48,22 @@ export default function ProgrammeScreen() {
           Built for you
         </Text>
         <Text variant="small" tone="secondary">
-          {`${positionProfile(profile.sport, profile.position).line}: ${positionProfile(profile.sport, profile.position).emphasis}`}
+          {`${positionBlock(profile.position, profile.sport).title}: ${positionBlock(profile.position, profile.sport).why}`}
         </Text>
         <Text variant="small" tone="secondary">
           {`Running volume: ${CAPACITY_LABEL[programme.capacity].toLowerCase()} (from your recent running and fitness).`}
         </Text>
         <Text variant="small" tone={programme.mas ? 'accent' : 'secondary'}>
           {programme.mas
-            ? `Personal running targets from your 2 km time trial — estimated maximal aerobic speed pace ${formatMas(programme.mas)}.`
-            : 'Running targets are effort-based. Record a 2 km time trial to get personal distances per rep.'}
+            ? `Running distances set from your 1200 m test — MAS pace ${formatMas(programme.mas)}.`
+            : 'Run the 1200 m test to set your personal running distances.'}
         </Text>
+        <Button
+          label={programme.mas ? 'Update 1200 m result' : 'Enter 1200 m result'}
+          variant="secondary"
+          icon="stopwatch-outline"
+          onPress={() => router.push({ pathname: '/test/[id]', params: { id: 'time-trial-1200' } })}
+        />
         {programme.structureNotes.map((n) => (
           <Text key={n} variant="small" tone="warning">
             {n}
@@ -217,7 +223,7 @@ export default function ProgrammeScreen() {
       <Button label="Evidence behind the programme" variant="ghost" icon="library-outline" onPress={() => router.push('/evidence')} />
 
       <Notice tone="info" title="How the week is organised">
-        Speed and heavy leg work share one high day so your legs recover properly afterwards. Hard conditioning sits on a separate high day, with lighter or upper-body days in between. Week 6 is an unload (about 40% less volume) and weeks 11–12 taper volume while keeping intensity.
+        Demanding days (speed, heavy legs, plyometrics, interval running) are spread apart, with upper-body, tempo or hip days in between. Running follows your sheets: block 1 (weeks 1–4), block 2 (weeks 5–8), the week-8 level held in weeks 9–11, then the week 12 retest.
       </Notice>
     </Screen>
   );

@@ -7,7 +7,7 @@
  * they can be tested without a phone.
  */
 import type { RunPrescription, Session } from '@/types';
-import { RUN_INTENSITY_LABEL } from '@/data/sessionTemplates';
+import { RUN_INTENSITY_LABEL } from '@/data/conditioning';
 
 export type StepKind = 'warmup' | 'set' | 'run' | 'rest' | 'test' | 'cooldown';
 
@@ -68,6 +68,44 @@ export function buildSteps(session: Session): WorkoutStep[] {
   );
 
   session.blocks.forEach((b) => {
+    // Supersets: one set of each exercise in turn (A1, A2, A3), then rest; repeat for each round.
+    if (b.superset) {
+      const exercises = b.items.filter((i): i is Extract<typeof i, { type: 'exercise' }> => i.type === 'exercise');
+      const rounds = Math.max(...exercises.map((e) => e.sets));
+      const roundRest = Math.max(60, ...exercises.map((e) => e.restSec));
+      for (let r = 1; r <= rounds; r++) {
+        exercises.forEach((item, idx) => {
+          if (item.sets < r) return;
+          const sides = item.holdSec && item.perSide ? ['Left side', 'Right side'] : [null];
+          for (const side of sides) {
+            steps.push({
+              kind: 'set',
+              blockTitle: b.title,
+              title: item.name,
+              subtitle: `${b.label ?? ''}${idx + 1} · Set ${r} of ${item.sets} · ${side ? `${side} · ${item.holdSec} s` : item.reps}`,
+              detail: item.effort,
+              cues: item.cues,
+              timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
+              isRest: false,
+              itemKey: b.id,
+            });
+          }
+        });
+        if (r < rounds) {
+          steps.push({
+            kind: 'rest',
+            blockTitle: b.title,
+            title: 'Rest',
+            subtitle: `Next: round ${r + 1} of ${rounds} — ${exercises[0].name}`,
+            cues: [],
+            timer: { mode: 'countdown', seconds: roundRest },
+            isRest: true,
+            itemKey: b.id,
+          });
+        }
+      }
+      return;
+    }
     b.items.forEach((item, itemIdx) => {
       const itemKey = `${b.id}-${itemIdx}`;
       if (item.type === 'exercise') {
@@ -132,6 +170,18 @@ export function buildSteps(session: Session): WorkoutStep[] {
                 subtitle: `Next: rep ${r + 1} of ${item.repsPerSet}`,
                 cues: [],
                 timer: { mode: 'countdown', seconds: item.recoverySec },
+                isRest: true,
+                itemKey,
+              });
+            } else if (lastRepOfSet && lastSet && item.restAfterSec) {
+              steps.push({
+                kind: 'rest',
+                blockTitle: b.title,
+                title: 'Rest',
+                subtitle: 'Next set coming up',
+                detail: 'Walk and breathe. Get ready to go again.',
+                cues: [],
+                timer: { mode: 'countdown', seconds: item.restAfterSec },
                 isRest: true,
                 itemKey,
               });
@@ -240,8 +290,9 @@ export function progressReducer(state: ProgressState, action: ProgressAction): P
 export function sessionSupportsGps(session: Session): boolean {
   if (session.category === 'recovery') return false;
   const items = session.blocks.flatMap((b) => b.items);
-  const running = items.some((i) => i.type === 'run' && i.gpsSuitable !== false && (i.durationSec ?? 0) >= 60);
-  const timeTrial = items.some((i) => i.type === 'test' && i.testId === 'time-trial-2km');
+  const runningSession = ['interval', 'tempo', 'aerobic-capacity'].includes(session.category);
+  const running = items.some((i) => i.type === 'run' && i.gpsSuitable !== false && (runningSession || (i.durationSec ?? 0) >= 60));
+  const timeTrial = items.some((i) => i.type === 'test' && (i.testId === 'time-trial-1200' || i.testId === 'time-trial-2km'));
   return running || timeTrial;
 }
 

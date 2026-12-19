@@ -1,14 +1,17 @@
 /**
  * Personal running targets from test data.
  *
- * A 2 km time trial's average speed is used as an estimate of maximal aerobic
- * speed (MAS) — see evidence 'bellenger-2015-mas'. Percent-of-MAS targets are
- * coaching convention ('mas-percent-convention'), not validated GAA thresholds.
- * With no valid test, sessions fall back to effort-based targets.
+ * MAS comes from the 1200 m time trial (MAS = 1200 m ÷ time), the method on
+ * the player's coaching sheets. A 2 km time trial is accepted as a fallback for
+ * results recorded by earlier versions of FORGE. Note: a 1.2 km trial's average
+ * speed tends to be a little above true MAS (Bellenger et al. 2015), so targets
+ * may run slightly hard — see evidence 'mas-1200-method'.
  */
 import type { TestResult } from '@/types';
+import { masFrom1200 } from './running';
 
-export const MAS_TEST_ID = 'time-trial-2km';
+export const MAS_TEST_ID = 'time-trial-1200';
+const LEGACY_MAS_TEST_ID = 'time-trial-2km';
 
 /** Plausible MAS range for adult field-sport players (m/s); outside it we ignore the result as a likely typo. */
 const MAS_MIN = 3.0;
@@ -20,12 +23,15 @@ export function masFromTimeTrial(seconds: number): number | null {
   return mas >= MAS_MIN && mas <= MAS_MAX ? mas : null;
 }
 
-/** Uses the most recent valid 2 km time trial. */
+const newestFirst = (a: TestResult, b: TestResult) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date));
+
+/** Most recent valid 1200 m result; falls back to an older 2 km result if there is no 1200 m test. */
 export function latestMas(results: TestResult[]): number | null {
-  const tts = results
-    .filter((r) => r.testId === MAS_TEST_ID)
-    .sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)));
-  for (const r of tts) {
+  for (const r of results.filter((x) => x.testId === MAS_TEST_ID).sort(newestFirst)) {
+    const mas = masFrom1200(r.value);
+    if (mas) return mas;
+  }
+  for (const r of results.filter((x) => x.testId === LEGACY_MAS_TEST_ID).sort(newestFirst)) {
     const mas = masFromTimeTrial(r.value);
     if (mas) return mas;
   }

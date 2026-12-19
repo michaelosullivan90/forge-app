@@ -8,9 +8,11 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Card, Notice, SectionHeader } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
-import { EQUIPMENT_LABEL, EXPERIENCE, FITNESS, GOAL, GYM_ACCESS, LIMITATION_LABEL, PATHWAY, POSITION_LABEL, RUNNING_BASE, SPORT_LABEL } from '@/data/labels';
+import { EQUIPMENT_LABEL, EXPERIENCE, FITNESS, GYM_ACCESS, WANTS, LIMITATION_LABEL, PATHWAY, POSITION_LABEL, RUNNING_BASE, SPORT_LABEL } from '@/data/labels';
 import { CAPACITY_LABEL, capacityFor } from '@/engine/pathway';
 import { positionProfile } from '@/data/positions';
+import { DEFAULT_MAX_SPEED, formatKmh } from '@/engine/running';
+import { positionBlock } from '@/engine/weekPlan';
 import { useStore } from '@/state/AppStore';
 import { colors, spacing } from '@/theme/tokens';
 import { formatShortDate, WEEKDAY_SHORT } from '@/utils/date';
@@ -25,7 +27,8 @@ export default function ProfileScreen() {
     ['Position', POSITION_LABEL[profile.position]],
     ['Experience', EXPERIENCE[profile.experience].label],
     ['Fitness level', FITNESS[profile.fitnessLevel].label],
-    ['Goal', GOAL[profile.goal].label],
+    ['Wants', profile.wants.length ? profile.wants.map((w) => WANTS[w].label).join(', ') : 'Balanced'],
+    ['Max sprint speed', profile.maxSpeedMps ? formatKmh(profile.maxSpeedMps) : `Not set (using ${formatKmh(DEFAULT_MAX_SPEED)})`],
     ['Pathway', PATHWAY[profile.pathway].label],
     ['Gym access', GYM_ACCESS[profile.gymAccess].label],
     ['Running base', `${RUNNING_BASE[profile.runningBase].label} → ${CAPACITY_LABEL[capacityFor(profile)]}`],
@@ -57,9 +60,12 @@ export default function ProfileScreen() {
 
       <SectionHeader title="Position emphasis" />
       <Card>
-        <Text variant="bodyStrong">{positionProfile(profile.sport, profile.position).line}</Text>
+        <Text variant="bodyStrong">{positionBlock(profile.position, profile.sport).title}</Text>
         <Text variant="small" tone="secondary">
-          {positionProfile(profile.sport, profile.position).emphasis}
+          {positionBlock(profile.position, profile.sport).why}
+        </Text>
+        <Text variant="small" tone="secondary">
+          {positionBlock(profile.position, profile.sport).exercises.map((e) => e.name).join(' · ')}
         </Text>
         <Text variant="caption" tone="muted">
           {positionProfile(profile.sport, profile.position).evidenceNote}

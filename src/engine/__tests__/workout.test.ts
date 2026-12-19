@@ -35,29 +35,33 @@ const profile: Profile = {
   runningBase: 'high',
   clubTrainingDays: [],
   preferredSessions: 4,
+  wants: [],
+  maxSpeedMps: null,
 };
 
-const programme = buildProgramme(profile);
-const conditioning = programme.weeks[7].sessions.find((s) => s.session.slot === 'conditioning')!.session;
+const programme = buildProgramme(profile, { mas: 4 });
+const sessionFor = (w: number, slot: string) => programme.weeks[w - 1].sessions.find((s) => s.session.slot === slot)!.session;
+const interval = buildProgramme({ ...profile, preferredSessions: 6, trainingDays: [0, 1, 2, 3, 4, 5, 6] }, { mas: 4 }).weeks[1].sessions.find((s) => s.session.slot === 'interval')!.session;
+const conditioning = interval;
 
 describe('step building', () => {
-  const steps = buildSteps(conditioning);
+  const steps = buildSteps(interval);
 
-  test('creates one step per running rep with recoveries between them', () => {
-    const run = conditioning.blocks[0].items[0];
-    if (run.type !== 'run') throw new Error('expected run');
-    const runSteps = steps.filter((s) => s.kind === 'run');
-    expect(runSteps).toHaveLength(run.sets * run.repsPerSet);
-    // Recoveries: (reps-1) per set + (sets-1) set recoveries
-    const rests = steps.filter((s) => s.isRest);
-    expect(rests).toHaveLength(run.sets * (run.repsPerSet - 1) + (run.sets - 1));
-    expect(runSteps[0].timer).toEqual({ mode: 'countdown', seconds: 15 });
+  test('one step per running rep, recoveries between reps and rest between sets', () => {
+    const items = interval.blocks.flatMap((b) => b.items).filter((i) => i.type === 'run');
+    const totalReps = items.reduce((n, i) => n + (i.type === 'run' ? i.repsPerSet : 0), 0);
+    expect(steps.filter((s) => s.kind === 'run')).toHaveLength(totalReps);
+    const between = items.reduce((n, i) => n + (i.type === 'run' ? i.repsPerSet - 1 : 0), 0);
+    expect(steps.filter((s) => s.isRest)).toHaveLength(between + (items.length - 1));
+    expect(steps.find((s) => s.kind === 'run')?.timer).toEqual({ mode: 'countdown', seconds: 20 });
+    expect(steps.find((s) => s.kind === 'run')?.run?.targetText).toMatch(/Cover 90 m/);
   });
 
-  test('distance-based reps use a stopwatch', () => {
-    const speed = programme.weeks[2].sessions.find((s) => s.session.slot === 'speed-lower')!.session;
-    const sprint = buildSteps(speed).find((s) => s.kind === 'run');
-    expect(sprint?.timer).toEqual({ mode: 'stopwatch' });
+  test('supersets alternate exercises each round, then rest', () => {
+    const strength = sessionFor(3, 'strength');
+    const sSteps = buildSteps(strength);
+    const a = sSteps.filter((s) => s.blockTitle.startsWith('Superset A'));
+    expect(a.map((s) => (s.isRest ? 'rest' : s.subtitle.split(' ·')[0]))).toEqual(['A1', 'A2', 'rest', 'A1', 'A2', 'rest', 'A1', 'A2']);
   });
 
   test('indices are sequential', () => {
@@ -65,8 +69,9 @@ describe('step building', () => {
   });
 
   test('test sessions include test steps with their test id', () => {
-    const baseline = programme.weeks[0].sessions.find((s) => s.session.slot === 'conditioning')!.session;
-    expect(buildSteps(baseline).some((s) => s.kind === 'test' && s.testId === 'bronco')).toBe(true);
+    expect(buildSteps(sessionFor(1, 'strength')).some((s) => s.kind === 'test' && s.testId === 'front-squat-3rm')).toBe(true);
+    const noMas = buildProgramme(profile).weeks[1].sessions.find((s) => s.session.slot === 'mas-test')!.session;
+    expect(buildSteps(noMas).some((s) => s.kind === 'test' && s.testId === 'time-trial-1200')).toBe(true);
   });
 });
 
@@ -101,7 +106,7 @@ describe('workout progression', () => {
     const first = steps.findIndex((x) => x.kind === 'run');
     const s = progressReducer({ ...start, stepIndex: first }, { type: 'skipRemainingOfItem', steps });
     expect(steps[s.stepIndex]?.itemKey).not.toBe(steps[first].itemKey);
-    expect(countWork(steps, s.skipped)).toBe(steps.filter((x) => x.kind === 'run').length);
+    expect(countWork(steps, s.skipped)).toBe(steps.filter((x) => x.kind === 'run' && x.itemKey === steps[first].itemKey).length);
   });
 });
 
