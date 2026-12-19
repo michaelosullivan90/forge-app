@@ -1,56 +1,66 @@
-# Welcome to your Expo app 👋
+# FORGE — *Built in the off-season.*
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A 12-week off-season performance app for adult Gaelic footballers and hurlers, built with Expo (SDK 58), React Native and TypeScript.
 
-## Get started
+> **Prototype.** The training programme and check-in rules are a credible demonstration. They must be reviewed by a qualified GAA strength & conditioning coach before real-world use. FORGE does not diagnose injuries or give medical clearance.
 
-1. Install dependencies
+## Run it (Windows)
 
-   ```bash
-   npm install
-   ```
+You need [Node.js LTS](https://nodejs.org) and the **Expo Go** app on your phone (App Store / Google Play — make sure it supports SDK 58).
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```powershell
+cd forge
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Scan the QR code with your phone camera (iPhone) or the Expo Go app (Android). Phone and PC must be on the same Wi-Fi. If they can't see each other (e.g. on a work/college network), use:
 
-### Other setup steps
+```powershell
+npx expo start --tunnel
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Press `w` in the terminal to open a web preview in your browser.
 
-## Learn more
+## Checks
 
-To learn more about developing your project with Expo, look at the following resources:
+```powershell
+npm test            # 112 automated tests (wellness rules, programme engine, positions, targets, GPS, workout)
+npm run typecheck   # TypeScript
+npm run lint        # ESLint (Expo config)
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Where things live
 
-## Join the community
+| Folder | What's inside |
+|---|---|
+| `src/app/` | Screens (Expo Router). `(tabs)/` = Today, Programme, Progress, Profile. Also `onboarding`, `check-in`, `session/[id]`, `workout/[id]`, `test/` |
+| `src/data/` | Programme content: `sessionTemplates.ts` (weekly sessions), `conditioning.ts` (session library A–G), `strength.ts` (strength & plyometric progressions), `positions.ts` (position emphasis), `evidence.ts` (evidence register), `exercises.ts`, `phases.ts`, `tests.ts`, `demoData.ts` |
+| `src/engine/` | Pure logic: `programme.ts` (builds the 12 weeks), `pathway.ts` (capacity, weekly structure, club days), `scheduler.ts`, `targets.ts` (personal pace targets from a 2 km time trial), `adaptation.ts` (coach's note), `wellness.ts` (check-in rules), `workout.ts`, `progress.ts` |
+| `src/engine/__tests__/` | Automated tests |
+| `src/state/` | App-wide state (`AppStore.tsx`) and today's plan (`today.ts`) |
+| `src/storage/` | Local on-device persistence (AsyncStorage) |
+| `src/components/` | Reusable UI, charts, session views |
+| `src/theme/tokens.ts` | Colours, spacing, typography |
 
-Join our community of developers creating universal apps.
+## Live GPS running
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Outdoor running sessions offer **Track with GPS** (or **No GPS** for indoor/treadmill/manual).
+
+- **What it shows:** pace in **min/km** (30-second rolling "current pace" plus average), distance in km, run time and km splits. For long intervals it also shows your target pace range and whether you are faster, on target or slower.
+- **Saving:** the run is saved with the session and shows on the completion screen and in Progress history.
+- **Foreground only.** FORGE keeps the screen on during workouts. If the phone is locked or the app is backgrounded, the OS stops sending locations. FORGE then records that time as "no usable GPS" and leaves it out of your average pace; it never invents distance. True background tracking would need a custom development build (not Expo Go).
+- **Engine:** `src/engine/gps.ts` (pure, tested). **Device side:** `src/state/RunTracker.tsx`. **UI:** `src/components/run/`.
+- **Not yet tested on a physical phone outdoors.** Please run the acceptance test on a device.
+
+## Training engine
+
+The full programme design, evidence basis and questions for a reviewing coach are in **`docs/TRAINING_ENGINE.md`**. In the app: *Profile → Evidence* and *Programme → Conditioning session library*.
+
+## Tuning the rules
+
+- Check-in thresholds: `THRESHOLDS` at the top of `src/engine/wellness.ts` (the full decision table is documented in that file's header).
+- Scheduling penalties: `PENALTIES` in `src/engine/scheduler.ts`.
+- Sets, reps, distances and recoveries per week: `src/data/sessionTemplates.ts`.
+
+Run `npm test` after any change.
