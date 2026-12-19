@@ -81,9 +81,9 @@ export function repTarget(range: [number, number], week: number): number {
 }
 
 /** Bodyweight exercises progress by reps or a harder variation, not by kg. */
-const isBodyweight = (e: Exercise) =>
+export const isBodyweight = (e: Exercise) =>
   /push-up|chin-up|pull-up|sit-up|downward dog|bar hang|plank|bridge|hamstring curl|aeroplane|kneeling hinge|kickstand hinge|hinge swings|hip lock|copenhagen|rdl variation/i.test(e.name);
-const isMedBall = (e: Exercise) => /med ball|medicine ball|medball/i.test(e.name);
+export const isMedBall = (e: Exercise) => /med ball|medicine ball|medball/i.test(e.name);
 const isLoaded = (e: Exercise) => !isBodyweight(e);
 const sideNote = (reps: string) => (/each side/.test(reps) ? ' each side' : '');
 
@@ -146,4 +146,12 @@ export function overloadSuggestion(e: Exercise, groupKind: ExerciseGroup['kind']
   return atTop
     ? `Week ${week}: ${target} — top of the range. If you get every rep with ${rir} in reserve, ${step} next week.`
     : `Week ${week}: ${target} at the same weight as last week (about ${rir} rep${rir > 1 ? 's' : ''} in reserve). Next week: one more rep.`;
+}
+
+/** Starting weight (kg) for a tested lift in a given week, when the player has a 3RM. */
+export function testedStartKg(name: string, maxes: LiftMaxes, reps: number, week: number): number | null {
+  const t = FROM_TESTED[name];
+  if (!t || !maxes[t.lift]) return null;
+  if (t.fixedPct) return floorTo(e1rmFrom3RM(maxes[t.lift]!) * t.fixedPct);
+  return testedLoad(t.lift, maxes[t.lift]!, reps, week);
 }

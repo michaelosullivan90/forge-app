@@ -40,6 +40,9 @@ import {
   type WorkoutStep,
 } from '@/engine/workout';
 import { RunRecordCard } from '@/components/run/RunRecordCard';
+import { SetLogger } from '@/components/workout/SetLogger';
+import { entryFromInputs, formatSet, previousSets, recommendSet, type SessionSets } from '@/engine/setLog';
+import type { Session } from '@/types';
 import { RunPanel } from '@/components/run/RunPanel';
 import { useStore } from '@/state/AppStore';
 import { useRunTracker } from '@/state/RunTracker';
@@ -85,6 +88,11 @@ export default function WorkoutScreen() {
   const [gpsMode, setGpsMode] = useState<'undecided' | 'gps' | 'manual'>(runIsThisSession ? 'gps' : gpsSupported ? 'undecided' : 'manual');
   const [repStartDistance, setRepStartDistance] = useState<number | null>(null);
 
+  // Gym set logging (kg × reps per set), kept with the workout in progress.
+  const [sets, setSets] = useState<SessionSets>(() => resumable?.sets ?? {});
+  const [weightText, setWeightText] = useState('');
+  const [repsText, setRepsText] = useState('');
+
   // Feedback form
   const [rpe, setRpe] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
@@ -93,7 +101,7 @@ export default function WorkoutScreen() {
 
   /** Prepares the timer for a step: rests start automatically. */
   const enterStep = useCallback(
-    (index: number) => {
+    (index: number, loggedSets: SessionSets = sets) => {
       const s = steps[index];
       const t = initialTimer(s?.timer ?? null);
       const ts = Date.now();
@@ -101,13 +109,17 @@ export default function WorkoutScreen() {
       setNow(ts);
       finishedStepRef.current = null;
       setRepStartDistance(s?.kind === 'run' && tracker.state.status === 'running' ? tracker.state.distanceM : null);
+      // Show what was already logged for this set (e.g. after going back), otherwise empty boxes with grey hints.
+      const logged = s?.log ? loggedSets[s.log.key]?.[s.log.setIndex] : undefined;
+      setWeightText(logged?.weightKg != null ? String(logged.weightKg) : '');
+      setRepsText(logged?.reps != null ? String(logged.reps) : '');
     },
-    [steps, tracker.state.status, tracker.state.distanceM],
+    [steps, tracker.state.status, tracker.state.distanceM, sets],
   );
 
   /** Saves progress so the workout can be resumed after leaving the app. */
   const persist = useCallback(
-    (p: ProgressState) => {
+    (p: ProgressState, loggedSets: SessionSets = sets) => {
       if (!session) return;
       setActiveWorkout({
         sessionId: session.id,
@@ -116,22 +128,23 @@ export default function WorkoutScreen() {
         stepIndex: p.stepIndex,
         completedSteps: p.completed,
         skippedSteps: p.skipped,
+        sets: loggedSets,
       });
     },
-    [session, plannedId, startedAt, setActiveWorkout],
+    [session, plannedId, startedAt, setActiveWorkout, sets],
   );
 
   /** Applies a progression action: updates progress, timer and saved state together. */
   const go = useCallback(
-    (action: ProgressAction) => {
+    (action: ProgressAction, loggedSets?: SessionSets) => {
       const next = progressReducer(progress, action);
       setProgress(next);
-      persist(next);
+      persist(next, loggedSets);
       if (isFinished(next)) {
         setPhase('feedback');
         // Stop the run clock while the athlete rates the session.
         if (tracker.sessionId === id && tracker.state.status === 'running') tracker.pause();
-      } else if (next.stepIndex !== progress.stepIndex) enterStep(next.stepIndex);
+      } else if (next.stepIndex !== progress.stepIndex) enterStep(next.stepIndex, loggedSets);
     },
     [progress, persist, enterStep, tracker, id],
   );
@@ -208,6 +221,7 @@ export default function WorkoutScreen() {
       stepsSkipped: skippedWork,
       notes: notes.trim(),
       run: runSummary && runSummary.activeSec > 0 ? runSummary : undefined,
+      sets: Object.keys(sets).length ? sets : undefined,
     });
     if (!ok) setSaveError('This session was already recorded, so it wasn’t saved again.');
     setPhase('done');
@@ -235,6 +249,7 @@ export default function WorkoutScreen() {
         </View>
         {saveError ? <Notice tone="info">{saveError}</Notice> : null}
         {c?.run ? <RunRecordCard run={c.run} /> : null}
+        {c?.sets ? <LoggedSetsCard sets={c.sets} session={session} /> : null}
         {c ? (
           <Notice
             tone={c.rpe > session.targetRpe[1] + 1 ? 'warning' : 'accent'}
@@ -400,6 +415,22 @@ export default function WorkoutScreen() {
   const itemHasMore = nextStep && nextStep.itemKey === step.itemKey;
   const timerLabel = step.timer?.mode === 'stopwatch' ? 'Elapsed' : step.timer ? 'Remaining' : null;
 
+  // Grey suggestion for this set, from the same set the last time this exercise was logged.
+  const setRec = step.log ? recommendSet(step.log, step.log.setIndex, previousSets(completions, step.log.key, plannedId)?.sets ?? null, sets[step.log.key]) : null;
+
+  /** Ticks the step; for a gym set, logs kg × reps (blank boxes take the grey suggestion). */
+  const completeStep = () => {
+    if (step.log && setRec) {
+      const { key, setIndex } = step.log;
+      const row = [...(sets[key] ?? [])];
+      while (row.length < setIndex) row.push({ weightKg: null, reps: null });
+      row[setIndex] = entryFromInputs(weightText, repsText, setRec);
+      const nextSets = { ...sets, [key]: row };
+      setSets(nextSets);
+      go({ type: 'complete' }, nextSets);
+    } else go({ type: 'complete' });
+  };
+
   return (
     <Screen
       title={step.blockTitle}
@@ -412,7 +443,7 @@ export default function WorkoutScreen() {
       }
       footer={
         <>
-          <PrimaryControls step={step} timer={timer} onStart={tStart} onPause={tPause} onComplete={() => go({ type: 'complete' })} onAdd={() => setTimer((t) => addTime(t, 15000))} />
+          <PrimaryControls step={step} timer={timer} onStart={tStart} onPause={tPause} onComplete={completeStep} onAdd={() => setTimer((t) => addTime(t, 15000))} />
           <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
             <Button label="Back" variant="ghost" icon="play-back" fullWidth={false} disabled={progress.stepIndex === 0} onPress={() => go({ type: 'back' })} />
             {itemHasMore && !step.isRest ? (
@@ -462,6 +493,18 @@ export default function WorkoutScreen() {
           </Text>
         ) : null}
       </View>
+
+      {step.log && setRec ? (
+        <SetLogger
+          rec={setRec}
+          bodyweight={step.log.bodyweight}
+          weightText={weightText}
+          repsText={repsText}
+          onWeight={setWeightText}
+          onReps={setRepsText}
+          setLabel={step.subtitle}
+        />
+      ) : null}
 
       {step.cues.length > 0 ? (
         <Card>
@@ -565,6 +608,32 @@ function PrimaryControls({
       <Button label={timer.bankedMs < (step.timer.seconds * 1000) ? 'Resume' : 'Start'} size="lg" icon="play" onPress={onStart} style={{ flex: 1 }} />
       <Button label="Done" size="lg" variant="secondary" onPress={onComplete} style={{ flex: 1 }} />
     </Row>
+  );
+}
+
+/** Summary of the kg × reps logged in this session, grouped by exercise. */
+function LoggedSetsCard({ sets, session }: { sets: SessionSets; session: Session }) {
+  const names = new Map<string, string>();
+  for (const b of session.blocks) for (const it of b.items) if ('log' in it && it.log) names.set(it.log.key, it.name);
+  const rows = Object.entries(sets).filter(([, list]) => list.some((e) => e.weightKg !== null || e.reps !== null));
+  if (rows.length === 0) return null;
+  return (
+    <Card>
+      <Text variant="label" tone="accent">
+        Sets logged
+      </Text>
+      {rows.map(([key, list]) => (
+        <View key={key} style={{ gap: 2, marginTop: spacing.sm }}>
+          <Text variant="bodyStrong">{names.get(key) ?? key}</Text>
+          <Text variant="caption" tone="secondary">
+            {list.map((e, i) => `Set ${i + 1}: ${formatSet(e)}`).join(' · ')}
+          </Text>
+        </View>
+      ))}
+      <Text variant="caption" tone="muted" style={{ marginTop: spacing.sm }}>
+        Next time, the grey suggestions build from these numbers.
+      </Text>
+    </Card>
   );
 }
 

@@ -153,6 +153,8 @@ export interface ExercisePrescription {
   equipment: Equipment[];
   /** Suggested figures for this week (progressive overload), when they apply. */
   suggestion?: string;
+  /** Set-by-set kg × reps logging, for gym exercises. */
+  log?: import('@/engine/setLog').LogSpec;
   /** True when the preferred exercise was swapped because of equipment. */
   substituted?: boolean;
   bodyAreas: Limitation[];
@@ -328,6 +330,8 @@ export interface Completion {
   notes: string;
   /** Recorded GPS run data, when the athlete tracked the run. */
   run?: RunRecord;
+  /** Gym sets logged in this session: exercise key → kg × reps per set. */
+  sets?: import('@/engine/setLog').SessionSets;
 }
 
 export interface RunRecord {
@@ -387,6 +391,8 @@ export interface ActiveWorkout {
   stepIndex: number;
   completedSteps: number[];
   skippedSteps: number[];
+  /** Gym sets logged so far (kept if the player leaves and resumes). */
+  sets?: import('@/engine/setLog').SessionSets;
 }
 
 // ---------- Wellness engine ----------

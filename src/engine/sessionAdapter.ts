@@ -18,7 +18,8 @@ import type {
   WarmUpItem,
 } from '@/types';
 import type { CoreSession, Exercise, ExerciseGroup, RunSession, RunSet } from '@/types/core';
-import { overloadSuggestion, type LiftMaxes } from './overload';
+import { isBodyweight, isMedBall, overloadSuggestion, repRange, testedStartKg, type LiftMaxes } from './overload';
+import type { LogSpec } from './setLog';
 import { formatPace } from './running';
 import type { PlanItem } from './weekPlan';
 
@@ -86,6 +87,22 @@ function holdFor(reps: string): { holdSec?: number; perSide?: boolean } {
   return { holdSec: Number(m[1]), perSide: /each side/.test(reps) };
 }
 
+/** Gym exercises get kg × reps boxes; jumps, throws, holds and drills don't. */
+function logSpecFor(e: Exercise, suggestion: string | undefined, week: number, maxes: LiftMaxes): LogSpec | undefined {
+  if (!suggestion) return undefined;
+  const bodyweight = isBodyweight(e);
+  const jumpOrThrow = (e.tags.includes('plyometric') || e.tags.includes('power')) && (bodyweight || isMedBall(e) || /jump|bound|hop|switch/i.test(e.name) && !/dumbbell|trap bar|barbell/i.test(e.name));
+  if (jumpOrThrow) return undefined;
+  const range = repRange(e.reps);
+  return {
+    key: slug(e.name),
+    repRange: range,
+    increment: /dumbbell|kettlebell|hammer|curl/i.test(e.name) ? 2 : 2.5,
+    bodyweight,
+    startKg: range ? testedStartKg(e.name, maxes, range[0], week) : null,
+  };
+}
+
 function exerciseItem(e: Exercise, g: ExerciseGroup, week = 0, maxes: LiftMaxes = {}): ExercisePrescription {
   const suggestion = week > 0 ? overloadSuggestion(e, g.kind, week, maxes) : undefined;
   // With a weekly suggestion, it already states the effort; keep only the sheet's own notes so they don't conflict.
@@ -106,6 +123,7 @@ function exerciseItem(e: Exercise, g: ExerciseGroup, week = 0, maxes: LiftMaxes 
     equipment: inferEquipment(e.name),
     bodyAreas: bodyAreas(e),
     suggestion,
+    log: week > 0 ? logSpecFor(e, suggestion, week, maxes) : undefined,
   };
 }
 

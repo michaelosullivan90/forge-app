@@ -27,6 +27,8 @@ export interface WorkoutStep {
   /** Groups steps belonging to the same exercise / run, for progress display. */
   itemKey: string;
   testId?: string;
+  /** kg × reps logging for this set (gym exercises only). */
+  log?: import('./setLog').LogSpec & { setIndex: number };
   /** Running info for GPS display (run work steps only). */
   run?: {
     gpsSuitable: boolean;
@@ -88,6 +90,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,
               itemKey: b.id,
+              log: item.log && !side ? { ...item.log, setIndex: r - 1 } : undefined,
             });
           }
         });
@@ -122,6 +125,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,
               itemKey,
+              log: item.log && !side ? { ...item.log, setIndex: s - 1 } : undefined,
             });
           }
           if (s < item.sets && item.restSec > 0) {
