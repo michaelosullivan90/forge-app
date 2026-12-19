@@ -80,6 +80,11 @@ function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
           <Text variant="small" tone="accent">
             {itemSummary(item)}
           </Text>
+          {item.type === 'exercise' && item.suggestion ? (
+            <Text variant="caption" tone="secondary">
+              {item.suggestion}
+            </Text>
+          ) : null}
           {item.type === 'run' && item.target ? (
             <Text variant="caption" tone="secondary">
               {item.target}
@@ -92,7 +97,8 @@ function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
         <View style={styles.itemBody}>
           {item.type === 'exercise' ? (
             <>
-              <Detail label="Effort" value={item.effort} />
+              {item.suggestion ? <Detail label="This week" value={item.suggestion} /> : null}
+              {item.effort ? <Detail label={item.suggestion ? 'Notes' : 'Effort'} value={item.effort} /> : null}
               <Cues cues={item.cues} />
               <Detail label="Progression" value={item.progression} />
               <Detail label="Regression" value={item.regression} />

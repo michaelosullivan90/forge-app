@@ -80,10 +80,10 @@ export interface Milestone {
 }
 
 const MILESTONES: Milestone[] = [
-  { week: 1, title: 'Baseline testing', detail: 'Bronco and sprint tests set your starting point.' },
+  { week: 1, title: 'Baseline testing', detail: '1200 m time trial and 3RM testing day set your starting point.' },
   { week: 3, title: 'Optional strength check', detail: 'Record a strength baseline after two weeks of technique work.' },
   { week: 4, title: 'First unload week', detail: 'Lower volume so the Foundation work can sink in.' },
-  { week: 8, title: 'Mid-point check', detail: 'Optional Bronco re-test during the unload week.' },
+  { week: 8, title: 'End of block 2', detail: 'The hardest running week of the plan — protect sleep and recovery.' },
   { week: 9, title: 'Intensify phase begins', detail: 'Power, max speed and repeated efforts.' },
   { week: 12, title: 'Final reassessment', detail: 'Retest and compare with your own Week 1 results.' },
 ];

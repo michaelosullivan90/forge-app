@@ -151,6 +151,8 @@ export interface ExercisePrescription {
   progression: string;
   regression: string;
   equipment: Equipment[];
+  /** Suggested figures for this week (progressive overload), when they apply. */
+  suggestion?: string;
   /** True when the preferred exercise was swapped because of equipment. */
   substituted?: boolean;
   bodyAreas: Limitation[];

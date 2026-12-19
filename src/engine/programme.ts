@@ -14,6 +14,7 @@ import type {
   Weekday,
 } from '@/types';
 import { describePlacement, scheduleWeek } from './scheduler';
+import type { LiftMaxes } from './overload';
 import { capacityFor, planInputFor } from './pathway';
 import { planItemToSession, recoverySession } from './sessionAdapter';
 import { buildWeek, positionBlock } from './weekPlan';
@@ -63,6 +64,8 @@ export function estimateDurationMin(session: Session): number {
 export interface BuildOptions {
   /** Maximal aerobic speed (m/s) from the latest 1200 m test. */
   mas?: number | null;
+  /** Latest tested 3RMs (kg), used for suggested gym loads. */
+  maxes?: LiftMaxes;
 }
 
 export function buildProgramme(profile: Profile, options: BuildOptions = {}): Programme {
@@ -75,7 +78,7 @@ export function buildProgramme(profile: Profile, options: BuildOptions = {}): Pr
     const { input, notes } = planInputFor(profile, week, mas);
     if (week === 1) structureNotes = notes.filter((n) => !n.startsWith('Low recent running') || capacityFor(profile) === 'low');
     const phase = phaseForWeek(week);
-    const ctx = { week, phaseName: phase.name, theme: WEEK_THEMES[week], positionTitle: pb.title, positionWhy: pb.why };
+    const ctx = { week, phaseName: phase.name, theme: WEEK_THEMES[week], positionTitle: pb.title, positionWhy: pb.why, maxes: options.maxes };
     const items = buildWeek(input);
     const byKey = new Map(items.map((i) => [i.key, planItemToSession(i, ctx)]));
     const placements = scheduleWeek(items.map((i) => i.key), profile.trainingDays, profile.clubTrainingDays);
@@ -116,7 +119,10 @@ export function reducedVariant(session: Session): Session {
     .map((b) => ({
       ...b,
       items: b.items.map((item) => {
-        if (item.type === 'exercise') return { ...item, sets: REDUCE(item.sets) };
+        if (item.type === 'exercise') {
+          const sets = REDUCE(item.sets);
+          return { ...item, sets, suggestion: item.suggestion?.replace(/^(Week \d+: )\d+ ×/, `$1${sets} ×`) };
+        }
         if (item.type === 'run') {
           return item.sets > 1
             ? { ...item, sets: REDUCE(item.sets) }

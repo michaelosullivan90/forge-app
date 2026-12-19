@@ -102,7 +102,7 @@ export const EVIDENCE: EvidenceEntry[] = [
     url: 'https://researchers.mq.edu.au/en/publications/predicting-maximal-aerobic-speed-through-set-distance-time-trials/',
     finding:
       'In 28 Australian football players, average speed over 1.6–2.2 km time trials did not differ from measured maximal aerobic speed (MAS); 2 km showed the closest agreement.',
-    application: 'If you record a 2 km time trial, FORGE uses its average speed as an estimate of MAS to set personal running targets.',
+    application: 'Background for the 1200 m method: shorter trials (1.2–1.4 km) tend to give a speed a little above true MAS, so 1200 m-based targets may run slightly hard.',
     caveat: 'Validated in Australian football, not GAA players. Treat as an estimate.',
   },
   {

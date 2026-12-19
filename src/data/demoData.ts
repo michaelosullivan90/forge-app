@@ -15,9 +15,9 @@ const demo = (testId: string, date: string, value: number): TestResult => ({
 });
 
 export const DEMO_TEST_RESULTS: TestResult[] = [
-  demo('bronco', '2026-01-05', 312),
-  demo('bronco', '2026-02-26', 301),
-  demo('bronco', '2026-03-26', 294),
+  demo('time-trial-1200', '2026-01-05', 292),
+  demo('time-trial-1200', '2026-03-02', 284),
+  demo('time-trial-1200', '2026-03-26', 276),
   demo('sprint-10m', '2026-01-05', 1.86),
   demo('sprint-10m', '2026-03-24', 1.81),
   demo('sprint-20m', '2026-01-05', 3.18),

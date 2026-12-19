@@ -61,8 +61,8 @@ describe('MAS from the 1200 m test', () => {
   test('uses the latest 1200 m result', () => {
     expect(latestMas([r('time-trial-1200', 300, '2026-01-05'), r('time-trial-1200', 275, '2026-02-10')])).toBeCloseTo(1200 / 275, 4);
   });
-  test('ignores implausible values and falls back to an older 2 km result', () => {
-    expect(latestMas([r('time-trial-1200', 30, '2026-02-10'), r('time-trial-2km', 480, '2026-01-05')])).toBeCloseTo(2000 / 480, 4);
+  test('ignores implausible values', () => {
+    expect(latestMas([r('time-trial-1200', 30, '2026-02-10'), r('time-trial-1200', 300, '2026-01-05')])).toBe(4);
     expect(latestMas([])).toBeNull();
   });
 });

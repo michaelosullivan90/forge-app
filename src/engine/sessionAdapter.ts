@@ -18,6 +18,7 @@ import type {
   WarmUpItem,
 } from '@/types';
 import type { CoreSession, Exercise, ExerciseGroup, RunSession, RunSet } from '@/types/core';
+import { overloadSuggestion, type LiftMaxes } from './overload';
 import { formatPace } from './running';
 import type { PlanItem } from './weekPlan';
 
@@ -27,6 +28,8 @@ export interface AdaptContext {
   theme: string;
   positionTitle: string;
   positionWhy: string;
+  /** Latest tested 3RMs, for kg suggestions. */
+  maxes?: LiftMaxes;
 }
 
 // ---------- Helpers ----------
@@ -83,7 +86,10 @@ function holdFor(reps: string): { holdSec?: number; perSide?: boolean } {
   return { holdSec: Number(m[1]), perSide: /each side/.test(reps) };
 }
 
-function exerciseItem(e: Exercise, g: ExerciseGroup): ExercisePrescription {
+function exerciseItem(e: Exercise, g: ExerciseGroup, week = 0, maxes: LiftMaxes = {}): ExercisePrescription {
+  const suggestion = week > 0 ? overloadSuggestion(e, g.kind, week, maxes) : undefined;
+  // With a weekly suggestion, it already states the effort; keep only the sheet's own notes so they don't conflict.
+  const sheetNotes = [e.notes, e.assumed ? 'Not readable on the sheet — check with your coach' : undefined].filter(Boolean).join('. ');
   const defaultRest = g.kind === 'warmup' ? 15 : g.kind === 'superset' ? 20 : g.kind === 'test' ? 180 : 90;
   return {
     type: 'exercise',
@@ -93,12 +99,13 @@ function exerciseItem(e: Exercise, g: ExerciseGroup): ExercisePrescription {
     reps: e.reps,
     ...holdFor(e.reps),
     restSec: e.restSec ?? defaultRest,
-    effort: effortFor(e, g.kind),
+    effort: suggestion ? sheetNotes : effortFor(e, g.kind),
     cues: [],
     progression: g.kind === 'warmup' ? 'Keep the same; quality first.' : 'Add a little load or a rep when every set feels controlled.',
     regression: 'Reduce the load or range, or take an extra 30 s rest.',
     equipment: inferEquipment(e.name),
     bodyAreas: bodyAreas(e),
+    suggestion,
   };
 }
 
@@ -114,7 +121,7 @@ function testItem(testId: string, optional = false): TestPrescription {
   return { type: 'test', testId, name: t.name, optional, instructions: t.protocol };
 }
 
-function groupBlock(g: ExerciseGroup): SessionBlock {
+function groupBlock(g: ExerciseGroup, week = 0, maxes: LiftMaxes = {}): SessionBlock {
   if (g.kind === 'test') {
     const items = g.exercises.map((e) => (TEST_BY_EXERCISE[e.name] ? testItem(TEST_BY_EXERCISE[e.name]) : exerciseItem(e, g)));
     return { id: `g-${slug(g.label)}`, title: g.title, kind: 'test', items, note: 'Build up over 3–4 lighter sets; take 3+ minutes between heavy attempts.' };
@@ -136,7 +143,7 @@ function groupBlock(g: ExerciseGroup): SessionBlock {
     label: g.label === 'Warm-up' ? undefined : g.label,
     superset,
     note: superset ? `Superset: one set of each exercise in turn, then rest about ${Math.round(maxRest / 15) * 15 || 60} s.` : undefined,
-    items: g.exercises.map((e) => exerciseItem(e, g)),
+    items: g.exercises.map((e) => exerciseItem(e, g, week, maxes)),
   };
 }
 
@@ -285,7 +292,7 @@ export function planItemToSession(item: PlanItem, ctx: AdaptContext): Session {
   }
   const s = item.session;
   const hasPosition = s.groups.some((g) => g.label === 'P');
-  const blocks = s.groups.map(groupBlock);
+  const blocks = s.groups.map((g) => groupBlock(g, ctx.week, ctx.maxes));
   const tests = blocks.flatMap((b) => b.items.flatMap((i) => (i.type === 'test' ? [i.testId] : [])));
   return {
     ...base,

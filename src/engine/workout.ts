@@ -83,7 +83,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               blockTitle: b.title,
               title: item.name,
               subtitle: `${b.label ?? ''}${idx + 1} · Set ${r} of ${item.sets} · ${side ? `${side} · ${item.holdSec} s` : item.reps}`,
-              detail: item.effort,
+              detail: [item.suggestion, item.effort].filter(Boolean).join('\n'),
               cues: item.cues,
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,
@@ -117,7 +117,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               blockTitle: b.title,
               title: item.name,
               subtitle: `Set ${s} of ${item.sets} · ${side ? `${side} · ${item.holdSec} s` : item.reps}`,
-              detail: item.effort,
+              detail: [item.suggestion, item.effort].filter(Boolean).join('\n'),
               cues: item.cues,
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,
@@ -292,7 +292,7 @@ export function sessionSupportsGps(session: Session): boolean {
   const items = session.blocks.flatMap((b) => b.items);
   const runningSession = ['interval', 'tempo', 'aerobic-capacity'].includes(session.category);
   const running = items.some((i) => i.type === 'run' && i.gpsSuitable !== false && (runningSession || (i.durationSec ?? 0) >= 60));
-  const timeTrial = items.some((i) => i.type === 'test' && (i.testId === 'time-trial-1200' || i.testId === 'time-trial-2km'));
+  const timeTrial = items.some((i) => i.type === 'test' && i.testId === 'time-trial-1200');
   return running || timeTrial;
 }
 

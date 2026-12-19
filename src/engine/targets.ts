@@ -2,16 +2,15 @@
  * Personal running targets from test data.
  *
  * MAS comes from the 1200 m time trial (MAS = 1200 m ÷ time), the method on
- * the player's coaching sheets. A 2 km time trial is accepted as a fallback for
- * results recorded by earlier versions of FORGE. Note: a 1.2 km trial's average
+ * the player's coaching sheets. Note: a 1.2 km trial's average
  * speed tends to be a little above true MAS (Bellenger et al. 2015), so targets
  * may run slightly hard — see evidence 'mas-1200-method'.
  */
 import type { TestResult } from '@/types';
+import { LIFT_TEST_IDS, type LiftId, type LiftMaxes } from './overload';
 import { masFrom1200 } from './running';
 
 export const MAS_TEST_ID = 'time-trial-1200';
-const LEGACY_MAS_TEST_ID = 'time-trial-2km';
 
 /** Plausible MAS range for adult field-sport players (m/s); outside it we ignore the result as a likely typo. */
 const MAS_MIN = 3.0;
@@ -25,14 +24,10 @@ export function masFromTimeTrial(seconds: number): number | null {
 
 const newestFirst = (a: TestResult, b: TestResult) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date));
 
-/** Most recent valid 1200 m result; falls back to an older 2 km result if there is no 1200 m test. */
+/** Most recent valid 1200 m result. */
 export function latestMas(results: TestResult[]): number | null {
   for (const r of results.filter((x) => x.testId === MAS_TEST_ID).sort(newestFirst)) {
     const mas = masFrom1200(r.value);
-    if (mas) return mas;
-  }
-  for (const r of results.filter((x) => x.testId === LEGACY_MAS_TEST_ID).sort(newestFirst)) {
-    const mas = masFromTimeTrial(r.value);
     if (mas) return mas;
   }
   return null;
@@ -63,4 +58,14 @@ export function paceRangeFromMas(mas: number, lowPct: number, highPct: number): 
 export function formatMas(mas: number): string {
   const sec = Math.round(1000 / mas);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} /km`;
+}
+
+/** Latest recorded 3RM (kg) for each tested lift. */
+export function latestLiftMaxes(results: TestResult[]): LiftMaxes {
+  const out: LiftMaxes = {};
+  for (const lift of Object.keys(LIFT_TEST_IDS) as LiftId[]) {
+    const latest = results.filter((r) => r.testId === LIFT_TEST_IDS[lift] && r.value > 0).sort(newestFirst)[0];
+    if (latest) out[lift] = latest.value;
+  }
+  return out;
 }

@@ -107,7 +107,7 @@ export default function ProgressScreen() {
       <SectionHeader title="Fitness & strength tests" action="Record a test" onAction={() => router.push('/test')} />
       {testsWithResults.length === 0 ? (
         <Card>
-          <EmptyState icon="stopwatch-outline" title="No test results yet" message="Record your Week 1 baseline (Bronco and sprints). You’ll compare against your own results — not a universal standard." actionLabel="Record a test" onAction={() => router.push('/test')} />
+          <EmptyState icon="stopwatch-outline" title="No test results yet" message="Record your Week 1 baseline: the 1200 m time trial and your 3RM lifts. You’ll compare against your own results — not a universal standard." actionLabel="Record a test" onAction={() => router.push('/test')} />
         </Card>
       ) : (
         testsWithResults.map((t) => <TestCard key={t.id} test={t} results={resultsForTest(results, t.id)} demo={demo} />)

@@ -26,7 +26,7 @@ export default function TestLibrary() {
     <Screen title="Tests">
       <Text variant="h1">Test library</Text>
       <Text variant="body" tone="secondary">
-        Choose the tests that suit your situation — you don’t need to do them all. The programme schedules baseline tests in Week 1, an optional check in Week 8 and a retest in Week 12.
+        Choose the tests that suit your situation — you don’t need to do them all. The programme schedules the 1200 m time trial and the 3RM Testing Day in Week 1, and retests both in Week 12. Your 3RMs set the suggested gym weights.
       </Text>
       <Notice tone="info">
         Results are compared only with your own previous scores. FORGE does not use official or intercounty norms, and no single result guarantees selection-level readiness.

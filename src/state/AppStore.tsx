@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 
 import { buildProgramme } from '@/engine/programme';
-import { latestMas } from '@/engine/targets';
+import { latestLiftMaxes, latestMas } from '@/engine/targets';
 import { normaliseProfile } from '@/state/profileDefaults';
 import { clearAll, EMPTY_STATE, loadState, saveKey, type PersistedState, type StorageKey } from '@/storage/storage';
 import type { ActiveWorkout, CheckIn, CheckInChoice, Completion, Profile, Programme, TestResult } from '@/types';
@@ -85,9 +85,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     saveKey(key, value).catch(() => setError('Saving failed. Your latest change may not be stored.'));
   }, []);
 
-  // Personal running targets come from the latest valid 2 km time trial.
+  // Personal running distances come from the latest valid 1200 m time trial.
   const mas = useMemo(() => latestMas(data.testResults), [data.testResults]);
-  const programme = useMemo(() => (data.profile ? buildProgramme(data.profile, { mas }) : null), [data.profile, mas]);
+  // Suggested gym loads come from the latest tested 3RMs.
+  const maxes = useMemo(() => latestLiftMaxes(data.testResults), [data.testResults]);
+  const programme = useMemo(() => (data.profile ? buildProgramme(data.profile, { mas, maxes }) : null), [data.profile, mas, maxes]);
 
   const store: Store = {
     ...data,
