@@ -214,14 +214,15 @@ export function trimSession(s: CoreSession, target: number): { session: CoreSess
   return { session: { ...s, groups }, changes };
 }
 
-function core(key: SlotKey, id: string, slot: string, target: number, extraGroup?: ExerciseGroup): PlanItem {
+/** One core session prepared for a given week (variety + trimmed to the target length). */
+export function coreItem(key: SlotKey, id: string, slot: string, target: number, week: number, extraGroup?: ExerciseGroup): PlanItem {
   const base = CORE_BY_ID[id];
   const withExtra = extraGroup ? { ...base, groups: [...base.groups, extraGroup] } : base;
   const { session, changes } = trimSession(withExtra, target);
   return { key, kind: 'core', slot, session, minutes: sessionMinutes(session), changes };
 }
 
-function run(key: SlotKey, type: RunType, slot: string, input: PlanInput, reduced: boolean): PlanItem | null {
+export function runItem(key: SlotKey, type: RunType, slot: string, input: PlanInput, reduced: boolean): PlanItem | null {
   if (type !== 'tempo' && input.mas === null) return null; // MAS-based runs need the test first (see buildWeek)
   const short = input.wants.includes('short-sessions');
   const r = runSession(type, input.week, input.mas ?? 0, input.maxSpeed, { short, reduced });
@@ -251,15 +252,15 @@ export function buildWeek(input: PlanInput): PlanItem[] {
   const testing = week === 1 || week === 12;
   const strengthId = !hasGym ? 'pitch-prep' : testing ? 'testing-day' : 'full-body-1';
   const slots: Slot[] = [
-    { key: 'speed', build: () => core('speed', speedId, 'Speed', target, posGroup) },
-    { key: 'strength', build: () => core('strength', strengthId, strengthId === 'testing-day' ? 'Testing' : 'Strength', strengthId === 'testing-day' ? 60 : target) },
-    { key: 'interval', build: () => run('interval', 'interval', 'Running', input, reduced) },
-    { key: 'upper', build: () => core('upper', 'upper-body-pump', 'Upper body', target) },
-    { key: 'tempo', build: () => run('tempo', 'tempo', 'Running', input, reduced) },
-    { key: 'aerobic', build: () => run('aerobic', 'aerobic', 'Running', input, reduced) },
-    { key: 'plyo', build: () => core('plyo', 'plyometric-day', 'Plyometrics', target) },
-    { key: 'hips', build: () => core('hips', 'lower-strength-prep', 'Robustness', target) },
-    { key: 'speed2', build: () => core('speed2', speedId === 'accel-cod' ? 'max-velocity' : 'accel-cod', 'Speed', target) },
+    { key: 'speed', build: () => coreItem('speed', speedId, 'Speed', target, week, posGroup) },
+    { key: 'strength', build: () => coreItem('strength', strengthId, strengthId === 'testing-day' ? 'Testing' : 'Strength', strengthId === 'testing-day' ? 60 : target, week) },
+    { key: 'interval', build: () => runItem('interval', 'interval', 'Running', input, reduced) },
+    { key: 'upper', build: () => coreItem('upper', 'upper-body-pump', 'Upper body', target, week) },
+    { key: 'tempo', build: () => runItem('tempo', 'tempo', 'Running', input, reduced) },
+    { key: 'aerobic', build: () => runItem('aerobic', 'aerobic', 'Running', input, reduced) },
+    { key: 'plyo', build: () => coreItem('plyo', week % 2 === 1 || week === 12 ? 'plyometric-day' : 'game-day-primer', 'Plyometrics', target, week) },
+    { key: 'hips', build: () => coreItem('hips', 'lower-strength-prep', 'Robustness', target, week) },
+    { key: 'speed2', build: () => coreItem('speed2', speedId === 'accel-cod' ? 'max-velocity' : 'accel-cod', 'Speed', target, week) },
   ];
 
   // Priority: base order, then position, then the player's wants (strongest last so it wins).

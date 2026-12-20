@@ -168,14 +168,14 @@ function groupBlock(g: ExerciseGroup, week = 0, maxes: LiftMaxes = {}): SessionB
 // ---------- Running ----------
 
 /** Running warm-up: a checklist with no timers — tick each one off as you do it. */
-const RUN_WARMUP: WarmUpItem[] = [
+export const RUN_WARMUP: WarmUpItem[] = [
   { name: 'Warm-up flow', detail: '1 round of your usual warm-up flow, gradually raising the pace.' },
   { name: 'A-march', detail: '2 × 20 m' },
   { name: 'A-skip', detail: '2 × 20 m' },
   { name: 'High knees', detail: '2 × 20 m' },
   { name: 'Build-ups', detail: '3 × 40 m at about 60%, 75% and 90% — walk back between' },
 ];
-const STRETCH: WarmUpItem[] = [{ name: 'Walk & stretch', detail: 'Walk 2 minutes, then hip flexors, hamstrings, calves, adductors — 30 s each.', durationSec: 240 }];
+export const STRETCH: WarmUpItem[] = [{ name: 'Walk & stretch', detail: 'Walk 2 minutes, then hip flexors, hamstrings, calves, adductors — 30 s each.', durationSec: 240 }];
 
 function runItem(run: RunSession, set: RunSet, isLast: boolean): RunPrescription {
   const pace = set.distanceM / set.onSec; // m/s, internal only
@@ -251,6 +251,8 @@ const TARGET_RPE: Record<SlotKey, [number, number]> = {
   aerobic: [6, 7],
   'mas-test': [9, 10],
   recovery: [2, 3],
+  custom: [6, 8],
+  bike: [7, 8],
 };
 
 const EVIDENCE: Record<SlotKey, string[]> = {
@@ -265,6 +267,8 @@ const EVIDENCE: Record<SlotKey, string[]> = {
   aerobic: ['mas-1200-method', 'buchheit-laursen-2013'],
   'mas-test': ['mas-1200-method'],
   recovery: ['easy-aerobic-rationale'],
+  custom: [],
+  bike: ['off-feet-bike', 'buchheit-laursen-2013'],
 };
 
 export function planItemToSession(item: PlanItem, ctx: AdaptContext): Session {
@@ -317,7 +321,7 @@ export function planItemToSession(item: PlanItem, ctx: AdaptContext): Session {
     title: s.title,
     category: CATEGORY[s.category],
     purpose: s.purpose,
-    adaptation: `From your session sheets (${s.source}).${shortened}`,
+    adaptation: item.key === 'custom' ? 'Built by you.' : `From your session sheets (${s.source}).${shortened}`,
     equipment: [...new Set(blocks.flatMap((b) => b.items.flatMap((i) => (i.type === 'exercise' ? i.equipment : []))))],
     warmUp: [],
     blocks,

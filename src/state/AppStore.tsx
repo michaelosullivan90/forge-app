@@ -9,7 +9,7 @@ import { buildProgramme } from '@/engine/programme';
 import { latestLiftMaxes, latestMas } from '@/engine/targets';
 import { normaliseProfile } from '@/state/profileDefaults';
 import { clearAll, EMPTY_STATE, loadState, saveKey, type PersistedState, type StorageKey } from '@/storage/storage';
-import type { ActiveWorkout, CheckIn, CheckInChoice, Completion, Profile, Programme, TestResult } from '@/types';
+import type { ActiveWorkout, CheckIn, CheckInChoice, Completion, CustomSession, PlanChoice, Profile, Programme, TestResult } from '@/types';
 import { todayISO } from '@/utils/date';
 
 type Status = 'loading' | 'ready' | 'error';
@@ -30,6 +30,15 @@ interface Store extends PersistedState {
   setActiveWorkout: (w: ActiveWorkout | null) => void;
   /** Persist the GPS run in progress (null clears it). */
   setActiveRun: (run: unknown | null) => void;
+  /** Puts a session (or rest) on a day; null puts the day back to the plan. */
+  setDayChoice: (week: number, weekday: number, choice: PlanChoice | null) => void;
+  /** Several day changes at once (e.g. swapping two days). */
+  setDayChoices: (week: number, changes: Record<number, PlanChoice | null>) => void;
+  resetWeek: (week: number) => void;
+  /** Clears every day change (e.g. after switching weekly structure). */
+  resetAllWeeks: () => void;
+  saveCustomSession: (cs: CustomSession) => void;
+  deleteCustomSession: (id: string) => void;
   resetAll: () => Promise<void>;
 }
 
@@ -46,7 +55,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const fetchState = useCallback(() => {
     loadState()
       .then((raw) => {
-        const loaded = { ...raw, profile: raw.profile ? normaliseProfile(raw.profile) : null };
+        const loaded = { ...raw, profile: raw.profile ? normaliseProfile(raw.profile) : null, planEdits: raw.planEdits ?? {}, customSessions: raw.customSessions ?? [] };
         dataRef.current = loaded;
         setData(loaded);
         setStatus('ready');
@@ -89,7 +98,22 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const mas = useMemo(() => latestMas(data.testResults), [data.testResults]);
   // Suggested gym loads come from the latest tested 3RMs.
   const maxes = useMemo(() => latestLiftMaxes(data.testResults), [data.testResults]);
-  const programme = useMemo(() => (data.profile ? buildProgramme(data.profile, { mas, maxes }) : null), [data.profile, mas, maxes]);
+  const programme = useMemo(
+    () => (data.profile ? buildProgramme(data.profile, { mas, maxes, planEdits: data.planEdits, customSessions: data.customSessions }) : null),
+    [data.profile, mas, maxes, data.planEdits, data.customSessions],
+  );
+
+  const setDayChoices = (week: number, changes: Record<number, PlanChoice | null>) => {
+    const all = { ...(dataRef.current.planEdits ?? {}) };
+    const wk = { ...(all[String(week)] ?? {}) };
+    for (const [day, choice] of Object.entries(changes)) {
+      if (choice === null) delete wk[day];
+      else wk[day] = choice;
+    }
+    if (Object.keys(wk).length) all[String(week)] = wk;
+    else delete all[String(week)];
+    update('planEdits', all);
+  };
 
   const store: Store = {
     ...data,
@@ -115,6 +139,28 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     deleteTestResult: (id) => update('testResults', dataRef.current.testResults.filter((r) => r.id !== id)),
     setActiveWorkout: (w) => update('activeWorkout', w),
     setActiveRun: (run) => update('activeRun', run),
+    setDayChoices,
+    setDayChoice: (week, weekday, choice) => setDayChoices(week, { [weekday]: choice }),
+    resetWeek: (week) => {
+      const all = { ...(dataRef.current.planEdits ?? {}) };
+      delete all[String(week)];
+      update('planEdits', all);
+    },
+    resetAllWeeks: () => update('planEdits', {}),
+    saveCustomSession: (cs) => {
+      const list = dataRef.current.customSessions ?? [];
+      update('customSessions', list.some((c) => c.id === cs.id) ? list.map((c) => (c.id === cs.id ? cs : c)) : [...list, cs]);
+    },
+    deleteCustomSession: (id) => {
+      update('customSessions', (dataRef.current.customSessions ?? []).filter((c) => c.id !== id));
+      // Days that used it go back to the plan.
+      const all: typeof dataRef.current.planEdits = {};
+      for (const [wk, days] of Object.entries(dataRef.current.planEdits ?? {})) {
+        const kept = Object.fromEntries(Object.entries(days).filter(([, c]) => !(c.kind === 'custom' && c.id === id)));
+        if (Object.keys(kept).length) all[wk] = kept;
+      }
+      update('planEdits', all);
+    },
     resetAll: async () => {
       await clearAll();
       dataRef.current = EMPTY_STATE;

@@ -15,5 +15,6 @@ export function normaliseProfile(p: Partial<Profile> & Pick<Profile, 'startDate'
     limitationNotes: profile.limitationNotes ?? '',
     wants: profile.wants ?? [],
     maxSpeedMps: profile.maxSpeedMps ?? null,
+    level: profile.level ?? 'standard',
   };
 }

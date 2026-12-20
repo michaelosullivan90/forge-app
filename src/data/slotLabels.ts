@@ -13,6 +13,8 @@ export const SLOT_SUMMARY: Record<SlotKey, string> = {
   hips: 'Hip & robustness',
   'mas-test': '1200 m test',
   recovery: 'Recovery',
+  custom: 'Your own session',
+  bike: 'Off-feet bike conditioning',
 };
 
 /**
@@ -31,4 +33,6 @@ export const SLOT_LOAD: Record<SlotKey, Intensity> = {
   tempo: 'low',
   hips: 'low',
   recovery: 'low',
+  custom: 'moderate',
+  bike: 'moderate',
 };

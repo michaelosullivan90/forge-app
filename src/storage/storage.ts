@@ -7,7 +7,7 @@
  * storage — swapping in cloud sync later only means changing this file.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { ActiveWorkout, CheckIn, Completion, Profile, TestResult } from '@/types';
+import type { ActiveWorkout, CheckIn, Completion, CustomSession, PlanEdits, Profile, TestResult } from '@/types';
 
 const PREFIX = 'forge:v1:';
 
@@ -19,6 +19,10 @@ export interface PersistedState {
   activeWorkout: ActiveWorkout | null;
   /** GPS run in progress (survives app restarts). Validated with restoreRun on load. */
   activeRun: unknown | null;
+  /** The player's changes to the weekly planner. */
+  planEdits: PlanEdits;
+  /** Sessions the player built themselves. */
+  customSessions: CustomSession[];
 }
 
 export type StorageKey = keyof PersistedState;
@@ -30,9 +34,11 @@ export const EMPTY_STATE: PersistedState = {
   testResults: [],
   activeWorkout: null,
   activeRun: null,
+  planEdits: {},
+  customSessions: [],
 };
 
-const KEYS: StorageKey[] = ['profile', 'completions', 'checkIns', 'testResults', 'activeWorkout', 'activeRun'];
+const KEYS: StorageKey[] = ['profile', 'completions', 'checkIns', 'testResults', 'activeWorkout', 'activeRun', 'planEdits', 'customSessions'];
 
 export async function loadState(): Promise<PersistedState> {
   const entries = await AsyncStorage.multiGet(KEYS.map((k) => PREFIX + k));

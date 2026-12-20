@@ -4,6 +4,9 @@
  */
 import { UNLOAD_WEEKS, WEEK_OBJECTIVES, WEEK_THEMES, phaseForWeek } from '@/data/phases';
 import type {
+  CustomSession,
+  PlanChoice,
+  PlanEdits,
   Profile,
   Programme,
   ProgrammeWeek,
@@ -11,13 +14,16 @@ import type {
   RunPrescription,
   ScheduledSession,
   Session,
+  SlotKey,
   Weekday,
 } from '@/types';
+import { customToSession } from './custom';
+import { bikeSession, eliteWeek } from './elite';
 import { describePlacement, scheduleWeek } from './scheduler';
 import type { LiftMaxes } from './overload';
 import { capacityFor, planInputFor } from './pathway';
 import { planItemToSession, recoverySession } from './sessionAdapter';
-import { buildWeek, positionBlock } from './weekPlan';
+import { buildWeek, coreItem, positionBlock, runItem, targetMinutes } from './weekPlan';
 
 export const PROGRAMME_WEEKS = 12;
 
@@ -66,6 +72,73 @@ export interface BuildOptions {
   mas?: number | null;
   /** Latest tested 3RMs (kg), used for suggested gym loads. */
   maxes?: LiftMaxes;
+  /** The player's own changes to the weekly planner. */
+  planEdits?: PlanEdits;
+  /** Sessions the player built themselves. */
+  customSessions?: CustomSession[];
+}
+
+/** Which weekly slot (and so which training load) each library session counts as. */
+export const CORE_SLOT: Record<string, SlotKey> = {
+  'accel-cod': 'speed',
+  'max-velocity': 'speed2',
+  'full-body-1': 'strength',
+  'testing-day': 'strength',
+  'pitch-prep': 'strength',
+  'gd1-primer': 'strength',
+  'game-day-primer': 'plyo',
+  'upper-body-pump': 'upper',
+  'plyometric-day': 'plyo',
+  'lower-strength-prep': 'hips',
+};
+
+const RUN_SLOT = { interval: 'interval', tempo: 'tempo', aerobic: 'aerobic' } as const;
+
+/** Stable id for a session the player put on a day, so completions stay linked to it. */
+export function editedSessionId(week: number, weekday: number, choice: PlanChoice): string {
+  const what = choice.kind === 'core' ? `core-${choice.id}` : choice.kind === 'run' ? `run-${choice.type}` : choice.kind === 'custom' ? choice.id : choice.kind;
+  return `w${week}-d${weekday}-${what}`;
+}
+
+/**
+ * Applies the player's planner changes to one week. Days not edited keep
+ * the plan. A planned session moved to another day keeps its id (so a
+ * completion stays linked) and leaves its old day free.
+ */
+export function applyPlanEdits(
+  defaults: ScheduledSession[],
+  edits: Record<string, PlanChoice> | undefined,
+  build: (choice: PlanChoice, weekday: Weekday) => Session | null,
+): ScheduledSession[] {
+  if (!edits || Object.keys(edits).length === 0) return defaults;
+  const byDay = new Map<number, ScheduledSession>(defaults.map((s) => [s.weekday, s]));
+  const editedDays = new Set(Object.keys(edits).map(Number));
+  // Moved planned sessions leave their original day (unless that day was edited too).
+  for (const choice of Object.values(edits)) {
+    if (choice.kind !== 'slot') continue;
+    const from = defaults.find((d) => d.session.slot === choice.slot);
+    if (from && !editedDays.has(from.weekday)) byDay.delete(from.weekday);
+  }
+  const usedSlots = new Set<SlotKey>();
+  for (const [dayText, choice] of Object.entries(edits)) {
+    const weekday = Number(dayText) as Weekday;
+    byDay.delete(weekday);
+    if (choice.kind === 'rest') continue;
+    let session: Session | null = null;
+    if (choice.kind === 'slot') {
+      if (usedSlots.has(choice.slot)) continue;
+      usedSlots.add(choice.slot);
+      session = defaults.find((d) => d.session.slot === choice.slot)?.session ?? null;
+    } else session = build(choice, weekday);
+    if (session) byDay.set(weekday, { session, weekday, scheduleNote: 'You put this session here.', edited: true });
+  }
+  const out = [...byDay.values()].sort((a, b) => a.weekday - b.weekday);
+  // Gentle warning for back-to-back demanding days the player created.
+  return out.map((s) => {
+    if (!s.edited || s.session.intensity !== 'high') return s;
+    const neighbour = out.find((o) => o.session.intensity === 'high' && Math.abs(o.weekday - s.weekday) === 1);
+    return neighbour ? { ...s, scheduleWarning: `Next to another demanding day (${neighbour.session.title}). Fine now and then — keep the quality high and sleep well.` } : s;
+  });
 }
 
 export function buildProgramme(profile: Profile, options: BuildOptions = {}): Programme {
@@ -77,17 +150,43 @@ export function buildProgramme(profile: Profile, options: BuildOptions = {}): Pr
   for (let week = 1; week <= PROGRAMME_WEEKS; week++) {
     const { input, notes } = planInputFor(profile, week, mas);
     if (week === 1) structureNotes = notes.filter((n) => !n.startsWith('Low recent running') || capacityFor(profile) === 'low');
+    if (week === 1 && profile.level === 'inter-county') structureNotes = ['Inter-county structure: six days a week, Mon–Sun with Thursday off. Your training days and sessions-per-week setting are not used.', ...structureNotes.filter((n) => n.startsWith('No 1200'))];
     const phase = phaseForWeek(week);
     const ctx = { week, phaseName: phase.name, theme: WEEK_THEMES[week], positionTitle: pb.title, positionWhy: pb.why, maxes: options.maxes };
     const items = buildWeek(input);
     const byKey = new Map(items.map((i) => [i.key, planItemToSession(i, ctx)]));
     const placements = scheduleWeek(items.map((i) => i.key), profile.trainingDays, profile.clubTrainingDays);
-    const sessions: ScheduledSession[] = placements
+    const elite = profile.level === 'inter-county';
+    const planned: ScheduledSession[] = elite
+      ? eliteWeek(input, ctx).map((d) => ({ session: d.session, weekday: d.weekday, scheduleNote: d.note }))
+      : placements
       .map((p) => {
         const { note, warning } = describePlacement(placements, p, profile.clubTrainingDays);
         return { session: byKey.get(p.slot)!, weekday: p.weekday, scheduleNote: note, scheduleWarning: warning };
       })
       .sort((a, b) => a.weekday - b.weekday);
+    const build = (choice: PlanChoice, weekday: Weekday): Session | null => {
+      const id = editedSessionId(week, weekday, choice);
+      if (choice.kind === 'core') {
+        if (!CORE_SLOT[choice.id]) return null;
+        const item = coreItem(CORE_SLOT[choice.id], choice.id, 'Your choice', choice.id === 'testing-day' ? 60 : targetMinutes(profile.wants), week);
+        return { ...planItemToSession(item, ctx), id };
+      }
+      if (choice.kind === 'run') {
+        const type = choice.type;
+        if (type === 'bike') return bikeSession(week, id);
+        const item = runItem(RUN_SLOT[type], type, 'Running', input, false);
+        return item ? { ...planItemToSession(item, ctx), id } : null;
+      }
+      if (choice.kind === 'custom') {
+        const cs = options.customSessions?.find((c) => c.id === choice.id);
+        if (!cs) return null;
+        const s = customToSession(cs, ctx, mas, id);
+        return { ...s, durationMin: estimateDurationMin(s) };
+      }
+      return null;
+    };
+    const sessions = applyPlanEdits(planned, options.planEdits?.[String(week)], build);
     weeks.push({ week, phase, isUnload: UNLOAD_WEEKS.includes(week), theme: WEEK_THEMES[week], objective: WEEK_OBJECTIVES[week], sessions });
   }
   return {

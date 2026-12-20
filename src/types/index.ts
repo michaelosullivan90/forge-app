@@ -57,6 +57,8 @@ export type Limitation = 'hamstring' | 'groin' | 'knee' | 'ankle' | 'lower-back'
 /** 0 = Monday … 6 = Sunday */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+export type TrainingLevel = 'standard' | 'inter-county';
+
 export interface Profile {
   name: string;
   sport: Sport;
@@ -79,6 +81,8 @@ export interface Profile {
   wants: PlayerWant[];
   /** Max sprint speed in m/s, used for tempo distances. Null = not known (an estimate is used). */
   maxSpeedMps: number | null;
+  /** 'inter-county' = optional six-day high-low structure for high-level players. Default 'standard'. */
+  level?: TrainingLevel;
   /** ISO date (YYYY-MM-DD) of the Monday that week 1 begins. */
   startDate: string;
   createdAt: string;
@@ -274,7 +278,11 @@ export type SlotKey =
   | 'plyo'
   | 'hips'
   | 'mas-test'
-  | 'recovery';
+  | 'recovery'
+  /** A session the player built themselves. */
+  | 'custom'
+  /** Off-feet bike conditioning (Ashbourne sheet). */
+  | 'bike';
 
 export interface ScheduledSession {
   session: Session;
@@ -283,6 +291,55 @@ export interface ScheduledSession {
   scheduleNote: string;
   /** Warns when back-to-back demanding days could not be avoided. */
   scheduleWarning?: string;
+  /** True when the player changed this day in the weekly planner. */
+  edited?: boolean;
+}
+
+// ---------- Player's own planning ----------
+
+/** What the player put on a day in the weekly planner. */
+export type PlanChoice =
+  /** A session from this week's plan, moved to this day. */
+  | { kind: 'slot'; slot: SlotKey }
+  /** Any session from the core library (the coach's sheets). */
+  | { kind: 'core'; id: string }
+  /** A MAS-based running session. */
+  | { kind: 'run'; type: 'interval' | 'tempo' | 'aerobic' | 'bike' }
+  /** One of the player's own sessions. */
+  | { kind: 'custom'; id: string }
+  | { kind: 'rest' };
+
+/** week number → weekday (0 = Mon) → choice. Days not listed follow the plan. */
+export type PlanEdits = Record<string, Record<string, PlanChoice>>;
+
+export interface CustomExercise {
+  name: string;
+  sets: number;
+  /** e.g. "8", "6–8", "10 each side", "30 s" */
+  reps: string;
+  restSec: number;
+}
+
+export interface CustomRun {
+  sets: number;
+  reps: number;
+  /** Either a distance per rep… */
+  distanceM?: number;
+  /** …or a time per rep (seconds). */
+  durationSec?: number;
+  recoverySec: number;
+  setRecoverySec: number;
+  /** Optional intensity as % of MAS — FORGE turns it into a personal target. */
+  percentMas?: number;
+}
+
+export interface CustomSession {
+  id: string;
+  name: string;
+  type: 'gym' | 'run';
+  exercises: CustomExercise[];
+  runs: CustomRun[];
+  createdAt: string;
 }
 
 export interface Phase {

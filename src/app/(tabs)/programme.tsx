@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, Row, SectionHeader } from '@/components/ui/primitives';
+import { Badge, Card, OptionCard, Row, SectionHeader } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
@@ -27,13 +27,22 @@ const STATUS: Record<SessionStatus, { label: string; icon: React.ComponentProps<
 };
 
 export default function ProgrammeScreen() {
-  const { profile, programme, completions, today, saveProfile } = useStore();
+  const { profile, programme, completions, today, saveProfile, planEdits, resetWeek, resetAllWeeks } = useStore();
   const current = profile ? programmeStatus(profile, today) : null;
   const [selected, setSelected] = useState(current?.week ?? 1);
   const [showOptions, setShowOptions] = useState(false);
+  const [editing, setEditing] = useState(false);
   if (!profile || !programme || !current) return null;
 
   const week = programme.weeks[selected - 1];
+  const elite = profile.level === 'inter-county';
+  const hasEdits = Object.keys(planEdits).length > 0;
+  /** Day changes were made for the other structure, so switching starts fresh. */
+  const setLevel = (level: 'standard' | 'inter-county') => {
+    if ((profile.level ?? 'standard') === level) return;
+    saveProfile({ ...profile, level });
+    resetAllWeeks();
+  };
 
   return (
     <Screen>
@@ -128,40 +137,42 @@ export default function ProgrammeScreen() {
         </Text>
       </Card>
 
-      <SectionHeader title="Sessions" />
+      <SectionHeader title="Sessions" action={editing ? 'Done' : 'Edit week'} onAction={() => setEditing(!editing)} />
+      {editing ? (
+        <Text variant="caption" tone="muted">
+          Tap a day to swap, move or add a session. Changes only affect week {week.week}.
+        </Text>
+      ) : null}
       {WEEKDAY_SHORT.map((label, d) => {
         const s = week.sessions.find((x) => x.weekday === d);
-        if (!s && programme.clubDays.includes(d as never)) {
-          return (
-            <View key={label} style={styles.restRow}>
-              <Text variant="smallStrong" tone="secondary" style={styles.dayLabel}>
-                {label}
-              </Text>
-              <Text variant="small" tone="secondary">
-                Club training · counts as a demanding day
-              </Text>
-            </View>
-          );
-        }
+        const status = s ? sessionStatus(profile, week.week, s, completions, today) : null;
+        const openPlanner = () => router.push({ pathname: '/planner', params: { week: String(week.week), day: String(d) } });
+        const changeButton =
+          editing && status !== 'completed' ? (
+            <Pressable onPress={openPlanner} accessibilityRole="button" accessibilityLabel={`Change ${label}`} hitSlop={8} style={styles.changeBtn}>
+              <Ionicons name={s ? 'swap-horizontal' : 'add'} size={18} color={colors.accent} />
+            </Pressable>
+          ) : null;
         if (!s) {
+          const club = programme.clubDays.includes(d as never);
           return (
-            <View key={label} style={styles.restRow}>
-              <Text variant="smallStrong" tone="muted" style={styles.dayLabel}>
+            <Pressable key={label} disabled={!editing} onPress={openPlanner} style={[styles.restRow, editing && styles.restRowEditing]} accessibilityLabel={`${label}: ${club ? 'club training' : 'rest'}`}>
+              <Text variant="smallStrong" tone={club ? 'secondary' : 'muted'} style={styles.dayLabel}>
                 {label}
               </Text>
-              <Text variant="small" tone="muted">
-                Rest
+              <Text variant="small" tone={club ? 'secondary' : 'muted'} style={{ flex: 1 }}>
+                {club ? 'Club training' : 'Rest'}
               </Text>
-            </View>
+              {changeButton}
+            </Pressable>
           );
         }
-        const status = sessionStatus(profile, week.week, s, completions, today);
-        const st = STATUS[status];
+        const st = STATUS[status!];
         return (
           <Card
             key={label}
             highlight={status === 'today'}
-            onPress={() => router.push({ pathname: '/session/[id]', params: { id: s.session.id } })}
+            onPress={editing && status !== 'completed' ? openPlanner : () => router.push({ pathname: '/session/[id]', params: { id: s.session.id } })}
             accessibilityLabel={`${label}: ${s.session.title}, ${st.label}`}
             style={styles.sessionCard}
           >
@@ -170,21 +181,61 @@ export default function ProgrammeScreen() {
             </Text>
             <View style={{ flex: 1, gap: 4 }}>
               <Text variant="bodyStrong">{s.session.title}</Text>
-              <Text variant="caption" tone="muted">
-                {CATEGORY_LABEL[s.session.category]} · ~{s.session.durationMin} min
+              <Text variant="caption" tone={s.edited ? 'accent' : 'muted'}>
+                {`${s.edited ? 'Your change · ' : ''}${CATEGORY_LABEL[s.session.category]} · ~${s.session.durationMin} min`}
               </Text>
+              {s.scheduleWarning && s.edited ? (
+                <Text variant="caption" tone="warning">
+                  {s.scheduleWarning}
+                </Text>
+              ) : null}
             </View>
-            <View style={{ alignItems: 'center', gap: 2 }}>
-              <Ionicons name={st.icon} size={22} color={st.color} />
-              <Text variant="caption" tone="muted">
-                {st.label}
-              </Text>
-            </View>
+            {changeButton ?? (
+              <View style={{ alignItems: 'center', gap: 2 }}>
+                <Ionicons name={st.icon} size={22} color={st.color} />
+                <Text variant="caption" tone="muted">
+                  {st.label}
+                </Text>
+              </View>
+            )}
           </Card>
         );
       })}
+      {planEdits[String(week.week)] ? (
+        <Button label={`Reset week ${week.week} to the plan`} variant="ghost" icon="refresh" onPress={() => resetWeek(week.week)} />
+      ) : null}
+      <Button label="My sessions" variant="secondary" icon="create-outline" onPress={() => router.push('/custom')} />
 
       {showOptions ? (
+        <Card>
+          <Text variant="label" tone="secondary">
+            Weekly structure
+          </Text>
+          <OptionCard
+            title="Standard"
+            description="Fits your training days and club nights. 3–5 sessions a week."
+            selected={!elite}
+            onPress={() => setLevel('standard')}
+          />
+          <OptionCard
+            title="Inter-county (high level)"
+            description="Your sessions arranged high-low over 7 days: speed + gym together on Mon/Wed/Fri, easy Tue, Thu off, aerobic Sat, optional bike Sun. For experienced, well-conditioned players."
+            selected={elite}
+            onPress={() => setLevel('inter-county')}
+          />
+          {hasEdits ? (
+            <Text variant="caption" tone="warning">
+              Switching structure clears your day changes.
+            </Text>
+          ) : null}
+          {elite ? (
+            <Text variant="caption" tone="muted">
+              Built from GAA off-season research and practitioner methods — there’s no published inter-county template, so review it with your coach.
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+      {showOptions && !elite ? (
         <Card>
           <Text variant="label" tone="secondary">
             Sessions per week
@@ -205,9 +256,8 @@ export default function ProgrammeScreen() {
           );
           })}
         </Card>
-      ) : (
-        <Button label="Change sessions per week" variant="ghost" icon="options-outline" onPress={() => setShowOptions(true)} />
-      )}
+      ) : null}
+      {!showOptions ? <Button label="Change weekly structure" variant="ghost" icon="options-outline" onPress={() => setShowOptions(true)} /> : null}
 
       <Button label="Conditioning session library" variant="secondary" icon="albums-outline" onPress={() => router.push('/library')} />
       <Button label="Evidence behind the programme" variant="ghost" icon="library-outline" onPress={() => router.push('/evidence')} />
@@ -241,7 +291,9 @@ const styles = StyleSheet.create({
   weekChipCurrent: { borderColor: colors.accent },
   weekDot: { width: 5, height: 5, borderRadius: 3 },
   sessionCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  restRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
+  restRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, minHeight: 36 },
+  restRowEditing: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: radius.md },
+  changeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
   dayLabel: { width: 36 },
   option: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
 });
