@@ -87,6 +87,10 @@ export interface RunState {
   acceptedPoints: number;
   rejectedPoints: number;
   finishedAt: number | null;
+  /** Fastest speed held over a few seconds (m/s, internal — shown as km/h). */
+  maxSpeedMps: number;
+  /** Route as [latitude, longitude] pairs (thinned), for the route trace. */
+  path: [number, number][];
 }
 
 export const INITIAL_RUN: RunState = {
@@ -106,7 +110,20 @@ export const INITIAL_RUN: RunState = {
   acceptedPoints: 0,
   rejectedPoints: 0,
   finishedAt: null,
+  maxSpeedMps: 0,
+  path: [],
 };
+
+/** Speed rules (provisional). Speeds are shown in km/h, pace in min/km — never m/s. */
+export const SPEED_RULES = {
+  /** Window for live speed and max speed. Short enough to see a sprint, long enough to smooth GPS jitter. */
+  windowMs: 4000,
+  /** Minimum time span in the window before a speed is trusted. */
+  minSpanMs: 2500,
+  /** New route point only after this much movement (keeps the stored route small). */
+  pathStepM: 5,
+  maxPathPoints: 5000,
+} as const;
 
 // ---------- Maths & formatting ----------
 
@@ -246,6 +263,7 @@ export function addPoint(s: RunState, p: GpsPoint): RunState {
       untrackedMs: s.untrackedMs + (wait > GPS_RULES.maxGapMs ? wait : 0),
       acceptedPoints: s.acceptedPoints + 1,
       samples: [{ t: p.timestamp, d: s.distanceM }],
+      path: s.path.length < SPEED_RULES.maxPathPoints ? [...s.path, [p.latitude, p.longitude]] : s.path,
     };
   }
   const dtMs = p.timestamp - a.timestamp;
@@ -289,7 +307,19 @@ export function addPoint(s: RunState, p: GpsPoint): RunState {
     lastSplitActiveMs = crossActive;
   }
 
-  return { ...withFix, anchor: p, distanceM, samples, splits, lastSplitActiveMs, lastMoveAt: p.timestamp, acceptedPoints: s.acceptedPoints + 1 };
+  // Speed over the last few seconds (for max speed), from the same samples as pace.
+  const back = samples.find((x) => p.timestamp - x.t <= SPEED_RULES.windowMs) ?? samples[0];
+  const span = p.timestamp - back.t;
+  const windowSpeed = span >= SPEED_RULES.minSpanMs ? (distanceM - back.d) / (span / 1000) : 0;
+  const maxSpeedMps = Math.min(GPS_RULES.maxSpeedMps, Math.max(s.maxSpeedMps, windowSpeed));
+
+  const lastPath = s.path[s.path.length - 1];
+  const path =
+    !lastPath || (s.path.length < SPEED_RULES.maxPathPoints && haversineM({ latitude: lastPath[0], longitude: lastPath[1] }, p) >= SPEED_RULES.pathStepM)
+      ? [...s.path, [p.latitude, p.longitude] as [number, number]]
+      : s.path;
+
+  return { ...withFix, anchor: p, distanceM, samples, splits, lastSplitActiveMs, lastMoveAt: p.timestamp, acceptedPoints: s.acceptedPoints + 1, maxSpeedMps, path };
 }
 
 // ---------- Derived values ----------
@@ -314,6 +344,37 @@ export function currentPace(s: RunState, now: number): number | null {
   return paceSecPerKm(dist, (last.t - first.t) / 1000);
 }
 
+/** Live speed over the last few seconds (m/s, internal). Null when standing still or not measurable. */
+export function currentSpeedMps(s: RunState, now: number): number | null {
+  if (s.status !== 'running' || s.samples.length < 2) return null;
+  if (s.lastMoveAt === null || now - s.lastMoveAt > 3000) return null;
+  const last = s.samples[s.samples.length - 1];
+  const first = s.samples.find((x) => last.t - x.t <= SPEED_RULES.windowMs) ?? s.samples[0];
+  const span = last.t - first.t;
+  if (span < SPEED_RULES.minSpanMs / 2) return null;
+  return (last.d - first.d) / (span / 1000);
+}
+
+/** "18.4" (km/h, one decimal). Speeds are never shown in m/s. */
+export function formatKmh(mps: number | null): string {
+  if (mps === null || !Number.isFinite(mps) || mps <= 0) return '--';
+  return (mps * 3.6).toFixed(1);
+}
+
+/**
+ * The moment (device clock, ms) the run passed `distanceM`, interpolated
+ * between the two GPS samples either side of it. Null if it is not in the
+ * recent samples (e.g. it happened before a gap).
+ */
+export function timeAtDistance(s: RunState, distanceM: number): number | null {
+  for (let i = 1; i < s.samples.length; i++) {
+    const a = s.samples[i - 1];
+    const b = s.samples[i];
+    if (a.d < distanceM && b.d >= distanceM) return a.t + ((distanceM - a.d) / (b.d - a.d)) * (b.t - a.t);
+  }
+  return null;
+}
+
 /** Tracked time = active time minus untracked gaps. */
 export function trackedMs(s: RunState, now: number): number {
   return Math.max(0, activeMs(s, now) - s.untrackedMs);
@@ -336,6 +397,17 @@ export interface RunSummary {
   splits: Split[];
   acceptedPoints: number;
   rejectedPoints: number;
+  /** m/s internally; shown as km/h. */
+  maxSpeedMps?: number;
+  /** Thinned route for the trace (≤ 400 points). */
+  path?: [number, number][];
+}
+
+/** Keeps at most `max` evenly spaced points (always the first and last). */
+export function thinPath(path: [number, number][], max = 400): [number, number][] {
+  if (path.length <= max) return path;
+  const step = (path.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => path[Math.round(i * step)]);
 }
 
 export function summarise(s: RunState, now: number): RunSummary {
@@ -350,6 +422,8 @@ export function summarise(s: RunState, now: number): RunSummary {
     splits: s.splits,
     acceptedPoints: s.acceptedPoints,
     rejectedPoints: s.rejectedPoints,
+    maxSpeedMps: s.maxSpeedMps > 0 ? Math.round(s.maxSpeedMps * 100) / 100 : undefined,
+    path: s.path.length > 1 ? thinPath(s.path) : undefined,
   };
 }
 
@@ -366,6 +440,8 @@ export function restoreRun(raw: unknown): RunState | null {
     ...r,
     samples: Array.isArray(r.samples) ? r.samples : [],
     splits: Array.isArray(r.splits) ? r.splits : [],
+    path: Array.isArray(r.path) ? r.path : [],
+    maxSpeedMps: typeof r.maxSpeedMps === 'number' && Number.isFinite(r.maxSpeedMps) ? r.maxSpeedMps : 0,
     // Never trust an old anchor: the next fix re-anchors, and the gap is recorded as untracked.
     anchor: r.anchor ?? null,
   } as RunState;

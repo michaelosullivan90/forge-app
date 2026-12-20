@@ -16,8 +16,9 @@ import { BackHandler, Pressable, StyleSheet, TextInput, Vibration, View } from '
 
 import { Button, IconButton } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { Badge, Card, EmptyState, Notice, OptionCard, ProgressBar, Row, SectionHeader } from '@/components/ui/primitives';
-import { averagePace, formatKm, formatPace } from '@/engine/gps';
+import { Badge, Card, EmptyState, Notice, ProgressBar, Row, SectionHeader } from '@/components/ui/primitives';
+import { formatKm } from '@/engine/gps';
+import { stepsWithRunTracker } from '@/engine/runPlan';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { TESTS_BY_ID } from '@/data/tests';
@@ -32,7 +33,6 @@ import {
   isFinished,
   pauseTimer,
   progressReducer,
-  sessionSupportsGps,
   startTimer,
   type ProgressAction,
   type ProgressState,
@@ -44,9 +44,7 @@ import { VideoLink } from '@/components/session/SessionViews';
 import { SetLogger } from '@/components/workout/SetLogger';
 import { entryFromInputs, formatSet, previousSets, recommendSet, type SessionSets } from '@/engine/setLog';
 import type { Session } from '@/types';
-import { RunPanel } from '@/components/run/RunPanel';
 import { useStore } from '@/state/AppStore';
-import { useRunTracker } from '@/state/RunTracker';
 import { colors, radius, spacing, type as typeScale } from '@/theme/tokens';
 import { formatDuration } from '@/utils/date';
 
@@ -60,11 +58,11 @@ const RPE_LABELS: Record<number, string> = {
 export default function WorkoutScreen() {
   useKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { profile, programme, activeWorkout, setActiveWorkout, completions, completeSession, today } = useStore();
-  const tracker = useRunTracker();
+  const { profile, programme, activeWorkout, setActiveWorkout, completions, completeSession, today, pendingRuns } = useStore();
 
   const session = profile && programme && id ? getSessionById(programme, profile, id) : null;
-  const steps = useMemo(() => (session ? buildSteps(session) : []), [session]);
+  // Running on a shared day is one step that opens the run tracker.
+  const steps = useMemo(() => (session ? stepsWithRunTracker(session, buildSteps(session)) : []), [session]);
   const plannedId = session?.variantOf ?? session?.id ?? '';
   const existingCompletion = plannedId ? completions[plannedId] : undefined;
   const resumable = activeWorkout && activeWorkout.sessionId === id ? activeWorkout : null;
@@ -83,11 +81,7 @@ export default function WorkoutScreen() {
   const [startedAt] = useState<string>(() => resumable?.startedAt ?? new Date().toISOString());
   const finishedStepRef = useRef<number | null>(null);
 
-  // GPS: offered only for outdoor running sessions; the athlete chooses.
-  const gpsSupported = session ? sessionSupportsGps(session) : false;
-  const runIsThisSession = tracker.sessionId === id && (tracker.state.status === 'running' || tracker.state.status === 'paused');
-  const [gpsMode, setGpsMode] = useState<'undecided' | 'gps' | 'manual'>(runIsThisSession ? 'gps' : gpsSupported ? 'undecided' : 'manual');
-  const [repStartDistance, setRepStartDistance] = useState<number | null>(null);
+  const pendingRun = plannedId ? pendingRuns[plannedId] : undefined;
 
   // Gym set logging (kg × reps per set), kept with the workout in progress.
   const [sets, setSets] = useState<SessionSets>(() => resumable?.sets ?? {});
@@ -111,13 +105,12 @@ export default function WorkoutScreen() {
       setNow(ts);
       finishedStepRef.current = null;
       setShowCues(false);
-      setRepStartDistance(s?.kind === 'run' && tracker.state.status === 'running' ? tracker.state.distanceM : null);
       // Show what was already logged for this set (e.g. after going back), otherwise empty boxes with grey hints.
       const logged = s?.log ? loggedSets[s.log.key]?.[s.log.setIndex] : undefined;
       setWeightText(logged?.weightKg != null ? String(logged.weightKg) : '');
       setRepsText(logged?.reps != null ? String(logged.reps) : '');
     },
-    [steps, tracker.state.status, tracker.state.distanceM, sets],
+    [steps, sets],
   );
 
   /** Saves progress so the workout can be resumed after leaving the app. */
@@ -145,15 +138,12 @@ export default function WorkoutScreen() {
       persist(next, loggedSets);
       if (isFinished(next)) {
         setPhase('feedback');
-        // Stop the run clock while the athlete rates the session.
-        if (tracker.sessionId === id && tracker.state.status === 'running') tracker.pause();
       } else if (next.stepIndex !== progress.stepIndex) enterStep(next.stepIndex, loggedSets);
     },
-    [progress, persist, enterStep, tracker, id],
+    [progress, persist, enterStep],
   );
 
-  const begin = async () => {
-    if (gpsMode === 'gps' && session) await tracker.enable(session.id);
+  const begin = () => {
     setPhase('active');
     persist(progress);
     if (isFinished(progress)) setPhase('feedback');
@@ -211,8 +201,6 @@ export default function WorkoutScreen() {
     if (saving || rpe === null) return;
     setSaving(true);
     const minutes = Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000));
-    // Finishing is idempotent; a run that was never started records nothing.
-    const runSummary = gpsMode === 'gps' && tracker.sessionId === session.id ? tracker.finish() : null;
     const ok = completeSession({
       sessionId: session.id,
       plannedSessionId: plannedId,
@@ -223,7 +211,6 @@ export default function WorkoutScreen() {
       stepsCompleted: workDone,
       stepsSkipped: skippedWork,
       notes: notes.trim(),
-      run: runSummary && runSummary.activeSec > 0 ? runSummary : undefined,
       sets: Object.keys(sets).length ? sets : undefined,
     });
     if (!ok) setSaveError('This session was already recorded, so it wasn’t saved again.');
@@ -320,9 +307,9 @@ export default function WorkoutScreen() {
         <Text variant="bodyStrong" tone={rpe ? 'accent' : 'muted'}>
           {rpe ? RPE_LABELS[rpe] : 'Select a number'}
         </Text>
-        {gpsMode === 'gps' && tracker.sessionId === session.id && tracker.state.status !== 'idle' ? (
-          <Notice tone="accent" title="Run will be saved with this session" icon="navigate">
-            {`${formatKm(tracker.state.distanceM)} · average ${formatPace(averagePace(tracker.state, tracker.now))}. The run is paused while you rate it.`}
+        {pendingRun ? (
+          <Notice tone="accent" title="Your run is saved with this session" icon="navigate">
+            {`${formatKm(pendingRun.distanceM)} in ${formatDuration(pendingRun.activeSec)}.`}
           </Notice>
         ) : null}
         {skippedWork > 0 ? <Notice tone="info">{`You skipped ${skippedWork} of ${workTotal} steps. That's fine — the session still counts.`}</Notice> : null}
@@ -355,9 +342,7 @@ export default function WorkoutScreen() {
             label={resumable ? `Resume at step ${progress.stepIndex + 1}` : 'Begin workout'}
             size="lg"
             icon="play"
-            disabled={gpsMode === 'undecided'}
             onPress={begin}
-            accessibilityHint={gpsMode === 'undecided' ? 'Choose GPS or no GPS first' : undefined}
           />
         }
       >
@@ -385,26 +370,10 @@ export default function WorkoutScreen() {
             </Text>
           ))}
         </Card>
-        {gpsSupported ? (
-          <View style={{ gap: spacing.sm }}>
-            <Text variant="label" tone="secondary">
-              Pace tracking
-            </Text>
-            <OptionCard
-              title="Track with GPS (outdoors)"
-              description="Live pace in min/km, distance and splits. Location is used only while the run is active."
-              icon="navigate"
-              selected={gpsMode === 'gps'}
-              onPress={() => setGpsMode('gps')}
-            />
-            <OptionCard
-              title="No GPS (indoors, treadmill or manual)"
-              description="Timed workout only. GPS pace isn’t reliable on a treadmill or indoors."
-              icon="timer-outline"
-              selected={gpsMode === 'manual'}
-              onPress={() => setGpsMode('manual')}
-            />
-          </View>
+        {steps.some((st) => st.tracker) ? (
+          <Notice tone="info" title="Running is tracked separately" icon="navigate">
+            When you reach the running, open the run tracker: it follows each rep with live distance, pace and speed, then brings you back here.
+          </Notice>
         ) : null}
         <Notice tone="warning">Stop immediately if you feel sharp or worsening pain, dizziness or chest discomfort.</Notice>
       </Screen>
@@ -459,19 +428,29 @@ export default function WorkoutScreen() {
     >
       <ProgressBar value={workDone / Math.max(1, workTotal)} accessibilityLabel={`${workDone} of ${workTotal} steps complete`} />
 
-      {gpsMode === 'gps' ? (
-        <RunPanel
-          step={step}
-          repStartDistanceM={repStartDistance}
-          repElapsedSec={step.timer ? (step.timer.mode === 'countdown' ? (step.timer.seconds * 1000 - ms) / 1000 : ms / 1000) : 0}
-          onContinueWithoutGps={() => {
-            tracker.discard();
-            setGpsMode('manual');
-          }}
-        />
+      {step.tracker ? (
+        <Card highlight>
+          <Text variant="label" tone="accent">
+            Running
+          </Text>
+          <Text variant="h2">{step.title}</Text>
+          {pendingRun ? (
+            <>
+              <Text variant="body" tone="secondary">{`Run saved: ${formatKm(pendingRun.distanceM)} in ${formatDuration(pendingRun.activeSec)}${pendingRun.reps?.length ? ` · ${pendingRun.reps.filter((x) => x.hit).length}/${pendingRun.reps.length} reps on target` : ''}.`}</Text>
+              <Button label="Track it again" variant="ghost" icon="refresh" onPress={() => router.push({ pathname: '/run/[id]', params: { id: session.id } })} />
+            </>
+          ) : (
+            <>
+              <Text variant="body" tone="secondary">
+                Open the run tracker for live distance, pace, speed and every rep. It brings you back here when you finish.
+              </Text>
+              <Button label="Open run tracker" icon="navigate" onPress={() => router.push({ pathname: '/run/[id]', params: { id: session.id } })} />
+            </>
+          )}
+        </Card>
       ) : null}
 
-      <View style={[styles.stage, step.isRest && styles.stageRest]}>
+      <View style={[styles.stage, step.isRest && styles.stageRest, step.tracker && { display: 'none' }]}>
         <Text variant="label" tone={step.isRest ? 'info' : 'accent'}>
           {step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.isRest ? 'Recover' : step.kind === 'test' ? 'Test' : 'Work'}
         </Text>
@@ -563,7 +542,6 @@ export default function WorkoutScreen() {
             onPress: () => {
               setLeaveOpen(false);
               setActiveWorkout(null);
-              if (tracker.sessionId === session.id) tracker.discard();
               exit();
             },
           },

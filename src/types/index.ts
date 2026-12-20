@@ -190,6 +190,10 @@ export interface RunPrescription {
   regression: string;
   /** Personal target from test data (e.g. "Cover 68–74 m"), when available. */
   target?: string;
+  /** Distance to reach in a timed rep (e.g. 92 m in 20 s), from test data. Used by the run tracker. */
+  targetDistanceM?: number;
+  /** Time to beat for a distance rep (seconds), from test data. */
+  targetSec?: number;
   /** Personal target pace range in seconds per km, when test data allow it. */
   targetPace?: { fastSecPerKm: number; slowSecPerKm: number };
   /** False for sessions where GPS pace is meaningless (bike, swim, mobility). */
@@ -409,6 +413,40 @@ export interface RunRecord {
   splits: { km: number; sec: number }[];
   acceptedPoints: number;
   rejectedPoints: number;
+  /** Fastest speed held over a few seconds (m/s internally; shown as km/h). */
+  maxSpeedMps?: number;
+  /** Thinned route as [latitude, longitude] pairs. */
+  path?: [number, number][];
+  /** Each work rep tracked against the session (run tracker). */
+  reps?: RepRecord[];
+  /** 1200 m time trial result, when the session had one. */
+  timeTrial?: TimeTrialRecord;
+}
+
+export interface RepRecord {
+  title: string;
+  /** Seconds the rep took (timed reps: the rep time). */
+  sec: number;
+  /** GPS distance covered (null without GPS). */
+  distanceM: number | null;
+  /** Distance to reach (timed reps) or distance of the rep (distance reps). */
+  targetM?: number;
+  /** Time to beat for a distance rep. */
+  targetSec?: number;
+  /** Whether the target was met (null when it can't be judged). */
+  hit: boolean | null;
+}
+
+export interface TimeTrialRecord {
+  distanceM: number;
+  /** Time for the full distance (seconds, one decimal). */
+  sec: number;
+  /** Time for each 200 m (seconds). */
+  splitSec: number[];
+  /** False when GPS dropped out during the trial — check the time. */
+  reliable: boolean;
+  /** True once saved as a 1200 m test result. */
+  savedAsTest?: boolean;
 }
 
 export type PainLevel = 'none' | 'mild' | 'significant' | 'worsening';

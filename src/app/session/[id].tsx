@@ -7,6 +7,7 @@ import { Card, EmptyState, Notice } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { getScheduledById, getSessionById } from '@/engine/programme';
+import { isRunOnlySession } from '@/engine/runPlan';
 import { sessionDate } from '@/engine/progress';
 import { useStore } from '@/state/AppStore';
 import { spacing } from '@/theme/tokens';
@@ -37,7 +38,7 @@ export default function SessionDetail() {
       title={`Week ${session.week}${date ? ` · ${formatLongDate(date)}` : ''}`}
       footer={
         completion ? undefined : (
-          <Button label={isFuture ? 'Start early' : 'Start session'} size="lg" icon="play" onPress={() => router.push({ pathname: '/workout/[id]', params: { id: session.id } })} />
+          <Button label={isFuture ? 'Start early' : 'Start session'} size="lg" icon="play" onPress={() => router.push({ pathname: isRunOnlySession(session) ? '/run/[id]' : '/workout/[id]', params: { id: session.id } })} />
         )
       }
     >

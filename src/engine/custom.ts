@@ -99,6 +99,8 @@ function runSessionFrom(cs: CustomSession, ctx: AdaptContext, mas: number | null
       regression: 'Take a rep off or add recovery.',
       target: target?.text ?? (r.percentMas && !mas ? 'Do the 1200 m test to turn this % into a personal target.' : undefined),
       targetPace: secPerKm ? { fastSecPerKm: Math.round(secPerKm * 0.97), slowSecPerKm: Math.round(secPerKm * 1.03) } : undefined,
+      targetDistanceM: target && !r.distanceM && r.durationSec ? Math.round((target.pace * r.durationSec) / 5) * 5 : undefined,
+      targetSec: target && r.distanceM ? Math.round((r.distanceM / target.pace) * 10) / 10 : undefined,
       gpsSuitable: true,
       restAfterSec: i < cs.runs.length - 1 ? 120 : undefined,
     };

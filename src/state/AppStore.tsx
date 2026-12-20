@@ -9,7 +9,7 @@ import { buildProgramme } from '@/engine/programme';
 import { latestLiftMaxes, latestMas } from '@/engine/targets';
 import { normaliseProfile } from '@/state/profileDefaults';
 import { clearAll, EMPTY_STATE, loadState, saveKey, type PersistedState, type StorageKey } from '@/storage/storage';
-import type { ActiveWorkout, CheckIn, CheckInChoice, Completion, CustomSession, PlanChoice, Profile, Programme, TestResult } from '@/types';
+import type { ActiveWorkout, CheckIn, CheckInChoice, Completion, CustomSession, PlanChoice, Profile, Programme, RunRecord, TestResult } from '@/types';
 import { todayISO } from '@/utils/date';
 
 type Status = 'loading' | 'ready' | 'error';
@@ -39,6 +39,8 @@ interface Store extends PersistedState {
   resetAllWeeks: () => void;
   saveCustomSession: (cs: CustomSession) => void;
   deleteCustomSession: (id: string) => void;
+  /** Keeps a run tracked for part of a shared day until the rest of the session is saved (null clears it). */
+  setPendingRun: (plannedId: string, run: RunRecord | null) => void;
   resetAll: () => Promise<void>;
 }
 
@@ -55,7 +57,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const fetchState = useCallback(() => {
     loadState()
       .then((raw) => {
-        const loaded = { ...raw, profile: raw.profile ? normaliseProfile(raw.profile) : null, planEdits: raw.planEdits ?? {}, customSessions: raw.customSessions ?? [] };
+        const loaded = { ...raw, profile: raw.profile ? normaliseProfile(raw.profile) : null, planEdits: raw.planEdits ?? {}, customSessions: raw.customSessions ?? [], pendingRuns: raw.pendingRuns ?? {} };
         dataRef.current = loaded;
         setData(loaded);
         setStatus('ready');
@@ -130,7 +132,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     },
     completeSession: (completion) => {
       if (dataRef.current.completions[completion.plannedSessionId]) return false;
-      update('completions', { ...dataRef.current.completions, [completion.plannedSessionId]: completion });
+      // A run tracked earlier for this shared day is saved with it.
+      const pending = dataRef.current.pendingRuns?.[completion.plannedSessionId];
+      const withRun = pending && !completion.run ? { ...completion, run: pending } : completion;
+      update('completions', { ...dataRef.current.completions, [completion.plannedSessionId]: withRun });
+      if (pending) {
+        const rest = { ...dataRef.current.pendingRuns };
+        delete rest[completion.plannedSessionId];
+        update('pendingRuns', rest);
+      }
       update('activeWorkout', null);
       update('activeRun', null);
       return true;
@@ -160,6 +170,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (Object.keys(kept).length) all[wk] = kept;
       }
       update('planEdits', all);
+    },
+    setPendingRun: (plannedId, run) => {
+      const all = { ...(dataRef.current.pendingRuns ?? {}) };
+      if (run) all[plannedId] = run;
+      else delete all[plannedId];
+      update('pendingRuns', all);
     },
     resetAll: async () => {
       await clearAll();

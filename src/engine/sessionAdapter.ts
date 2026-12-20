@@ -199,6 +199,7 @@ function runItem(run: RunSession, set: RunSet, isLast: boolean): RunPrescription
     regression: 'Shorten each rep by 5 m, or leave out the last set.',
     target: `Cover ${set.distanceM} m each rep (${formatPace(pace)})`,
     targetPace: { fastSecPerKm: Math.round(paceSec * 0.97), slowSecPerKm: Math.round(paceSec * 1.03) },
+    targetDistanceM: set.distanceM,
     totalVolume: `${set.reps} × ${set.distanceM} m`,
     completionCriteria: run.type === 'tempo' ? 'Every rep relaxed and on distance.' : 'Every rep reaches the target distance.',
   };

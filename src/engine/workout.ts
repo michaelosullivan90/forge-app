@@ -30,6 +30,8 @@ export interface WorkoutStep {
   testId?: string;
   /** kg × reps logging for this set (gym exercises only). */
   log?: import('./setLog').LogSpec & { setIndex: number };
+  /** The running on a shared day: one step that opens the run tracker. */
+  tracker?: boolean;
   /** Running info for GPS display (run work steps only). */
   run?: {
     gpsSuitable: boolean;

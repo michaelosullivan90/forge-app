@@ -27,6 +27,7 @@ import {
   type RunState,
   type RunSummary,
 } from '@/engine/gps';
+import { INITIAL_PROGRESS, type SegmentProgress } from '@/engine/runPlan';
 import { useStore } from './AppStore';
 
 export type GpsAvailability = 'off' | 'requesting' | 'ready' | 'denied' | 'services-off' | 'error';
@@ -34,6 +35,10 @@ export type GpsAvailability = 'off' | 'requesting' | 'ready' | 'denied' | 'servi
 interface PersistedRun {
   sessionId: string;
   state: RunState;
+  /** Session-aware progress (which rep, results so far). */
+  progress?: SegmentProgress;
+  /** False when the run is timed without GPS (treadmill / indoors). */
+  gps?: boolean;
 }
 
 interface RunTrackerValue {
@@ -42,6 +47,15 @@ interface RunTrackerValue {
   availability: GpsAvailability;
   errorMessage: string | null;
   now: number;
+  /** Session-aware progress through the run's reps. */
+  progress: SegmentProgress;
+  setProgress: (p: SegmentProgress) => void;
+  /** Whether this run uses GPS (false = clock only). */
+  gps: boolean;
+  /** Latest state without waiting for a re-render (for timers). */
+  snapshot: () => { state: RunState; progress: SegmentProgress };
+  /** Use this session's run without GPS (clock and reps only). */
+  startClockOnly: (sessionId: string) => boolean;
   /** Ask for permission and start listening for GPS fixes for this session. */
   enable: (sessionId: string) => Promise<boolean>;
   start: () => void;
@@ -62,7 +76,7 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
   const restored = (() => {
     const p = activeRun as PersistedRun | null;
     const s = p ? restoreRun(p.state) : null;
-    return s && p && s.status !== 'finished' ? { sessionId: p.sessionId, state: s } : null;
+    return s && p && s.status !== 'finished' ? { sessionId: p.sessionId, state: s, progress: p.progress ?? INITIAL_PROGRESS, gps: p.gps !== false } : null;
   })();
 
   const [sessionId, setSessionId] = useState<string | null>(restored?.sessionId ?? null);
@@ -70,6 +84,10 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
   const [availability, setAvailability] = useState<GpsAvailability>('off');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [now, setNow] = useState(0);
+  const [progress, setProgressState] = useState<SegmentProgress>(restored?.progress ?? INITIAL_PROGRESS);
+  const [gps, setGps] = useState(restored?.gps ?? true);
+  const progressRef = useRef(progress);
+  const gpsRef = useRef(gps);
 
   const subRef = useRef<Location.LocationSubscription | null>(null);
   const stateRef = useRef(state);
@@ -81,7 +99,8 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
       const t = Date.now();
       if (!force && t - lastSaveRef.current < SAVE_EVERY_MS) return;
       lastSaveRef.current = t;
-      if (sessionRef.current && s.status !== 'idle' && s.status !== 'finished') setActiveRun({ sessionId: sessionRef.current, state: s } satisfies PersistedRun);
+      if (sessionRef.current && s.status !== 'idle' && s.status !== 'finished')
+        setActiveRun({ sessionId: sessionRef.current, state: s, progress: progressRef.current, gps: gpsRef.current } satisfies PersistedRun);
     },
     [setActiveRun],
   );
@@ -125,8 +144,17 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
         setAvailability('error');
         return false;
       }
+      if (sessionRef.current !== id || stateRef.current.status === 'finished') {
+        // A new run: start from a clean slate.
+        stateRef.current = INITIAL_RUN;
+        setState(INITIAL_RUN);
+        progressRef.current = INITIAL_PROGRESS;
+        setProgressState(INITIAL_PROGRESS);
+      }
       sessionRef.current = id;
       setSessionId(id);
+      gpsRef.current = true;
+      setGps(true);
       if (subRef.current) {
         setAvailability('ready');
         return true;
@@ -172,12 +200,38 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
     [apply],
   );
 
+  const resetRun = () => {
+    stateRef.current = INITIAL_RUN;
+    setState(INITIAL_RUN);
+    progressRef.current = INITIAL_PROGRESS;
+    setProgressState(INITIAL_PROGRESS);
+  };
+
   const value: RunTrackerValue = {
     sessionId,
     state,
     availability,
     errorMessage,
     now,
+    progress,
+    gps,
+    setProgress: (p) => {
+      progressRef.current = p;
+      setProgressState(p);
+      persist(stateRef.current, true);
+    },
+    snapshot: () => ({ state: stateRef.current, progress: progressRef.current }),
+    startClockOnly: (id) => {
+      if (sessionRef.current && sessionRef.current !== id && stateRef.current.status !== 'idle' && stateRef.current.status !== 'finished') return false;
+      stopWatching();
+      if (sessionRef.current !== id || stateRef.current.status === 'finished') resetRun();
+      sessionRef.current = id;
+      setSessionId(id);
+      gpsRef.current = false;
+      setGps(false);
+      setAvailability('off');
+      return true;
+    },
     enable,
     start: () => {
       const t = Date.now();
@@ -209,8 +263,7 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
     },
     discard: () => {
       stopWatching();
-      stateRef.current = INITIAL_RUN;
-      setState(INITIAL_RUN);
+      resetRun();
       sessionRef.current = null;
       setSessionId(null);
       setAvailability('off');

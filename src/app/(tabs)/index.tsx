@@ -12,6 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { progressionAdvice } from '@/engine/adaptation';
 import { getSessionById, PROGRAMME_WEEKS } from '@/engine/programme';
+import { isRunOnlySession } from '@/engine/runPlan';
 import { sessionDate, sessionStatus } from '@/engine/progress';
 import { formatKm } from '@/engine/gps';
 import { useStore } from '@/state/AppStore';
@@ -52,7 +53,7 @@ export default function TodayScreen() {
 
   const startWorkout = () => {
     if (!effective) return;
-    router.push({ pathname: '/workout/[id]', params: { id: effective.id } });
+    router.push({ pathname: isRunOnlySession(effective) ? '/run/[id]' : '/workout/[id]', params: { id: effective.id } });
   };
   const onStart = () => (plan.checkIn ? startWorkout() : setConfirmStart(true));
 
