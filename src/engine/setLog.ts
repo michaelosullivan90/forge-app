@@ -58,29 +58,29 @@ export function recommendSet(spec: LogSpec, setIndex: number, prev: SetEntry[] |
     // No history yet: carry on from the set just done in this session.
     const earlier = today.slice(0, setIndex).reverse().find((e) => e && (e.weightKg !== null || e.reps !== null));
     if (earlier) {
-      return { weightKg: earlier.weightKg, reps: earlier.reps ?? lo, reason: 'First time logging this — same as your last set.', last: null };
+      return { weightKg: earlier.weightKg, reps: earlier.reps ?? lo, reason: 'Same as your last set', last: null };
     }
     if (spec.startKg !== null && !spec.bodyweight) {
-      return { weightKg: spec.startKg, reps: lo, reason: 'Starting weight from your Testing Day 3RM.', last: null };
+      return { weightKg: spec.startKg, reps: lo, reason: 'From your 3RM test', last: null };
     }
-    return { weightKg: null, reps: lo, reason: spec.bodyweight ? 'First time — log your reps.' : 'First time — pick a weight you could lift a couple more times, then log it.', last: null };
+    return { weightKg: null, reps: lo, reason: spec.bodyweight ? 'First time — log your reps' : 'First time — pick a weight with 2 reps to spare', last: null };
   }
 
   const reps = last.reps ?? 0;
   if (spec.bodyweight || last.weightKg === null) {
     const target = hi !== null ? Math.max(reps + 1, lo ?? 0) : reps + 1;
-    return { weightKg: last.weightKg, reps: target, reason: `${reps} reps last time — aim for ${target}.`, last };
+    return { weightKg: last.weightKg, reps: target, reason: `Aim for ${target}`, last };
   }
 
   const w = last.weightKg;
   if (hi !== null && reps >= hi) {
-    return { weightKg: w + spec.increment, reps: lo, reason: `You hit ${reps} reps at ${fmt(w)} last time — add ${fmt(spec.increment)}.`, last };
+    return { weightKg: w + spec.increment, reps: lo, reason: `Top of range — add ${fmt(spec.increment)}`, last };
   }
   if (lo !== null && reps < lo) {
-    return { weightKg: w, reps: lo, reason: `${reps} reps at ${fmt(w)} last time — stay at this weight and aim for ${lo}.`, last };
+    return { weightKg: w, reps: lo, reason: `Same weight, aim for ${lo}`, last };
   }
   const next = hi !== null ? Math.min(hi, reps + 1) : reps;
-  return { weightKg: w, reps: next, reason: `${reps} reps at ${fmt(w)} last time — same weight, aim for ${next}.`, last };
+  return { weightKg: w, reps: next, reason: `Same weight, aim for ${next}`, last };
 }
 
 /** Parses a box's text; blank or invalid → null. Accepts "82.5" or "82,5". */

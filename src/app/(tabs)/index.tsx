@@ -10,10 +10,9 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Badge, Card, Notice, ProgressBar, Row, SectionHeader } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
-import { formatChange, improvement, TESTS_BY_ID } from '@/data/tests';
 import { progressionAdvice } from '@/engine/adaptation';
 import { getSessionById, PROGRAMME_WEEKS } from '@/engine/programme';
-import { nextMilestone, resultsForTest, sessionDate, sessionStatus } from '@/engine/progress';
+import { sessionDate, sessionStatus } from '@/engine/progress';
 import { formatKm } from '@/engine/gps';
 import { useStore } from '@/state/AppStore';
 import { useRunTracker } from '@/state/RunTracker';
@@ -40,7 +39,7 @@ function greeting(): string {
 export default function TodayScreen() {
   const store = useStore();
   const tracker = useRunTracker();
-  const { profile, programme, checkIns, completions, today, activeWorkout, testResults } = store;
+  const { profile, programme, checkIns, completions, today, activeWorkout } = store;
   const [confirmStart, setConfirmStart] = useState(false);
   if (!profile || !programme) return null;
 
@@ -50,27 +49,12 @@ export default function TodayScreen() {
   const plannedDone = plan.planned ? completions[plan.planned.session.id] : undefined;
   const stopped = plan.checkIn?.recommendation.level === 'stop';
   const upcoming = nextUpcoming(profile, programme, today);
-  const milestone = nextMilestone(plan.status === 'not-started' ? 1 : plan.week);
 
   const startWorkout = () => {
     if (!effective) return;
     router.push({ pathname: '/workout/[id]', params: { id: effective.id } });
   };
   const onStart = () => (plan.checkIn ? startWorkout() : setConfirmStart(true));
-
-  // Latest test with a previous result → show change
-  const latestChange = (() => {
-    const tested = [...new Set(testResults.map((r) => r.testId))];
-    for (const id of tested) {
-      const rs = resultsForTest(testResults, id);
-      if (rs.length >= 2 && TESTS_BY_ID[id]) {
-        const t = TESTS_BY_ID[id];
-        const [prev, last] = [rs[rs.length - 2], rs[rs.length - 1]];
-        return { t, change: formatChange(t, prev.value, last.value), better: improvement(t, prev.value, last.value) > 0 };
-      }
-    }
-    return null;
-  })();
 
   return (
     <Screen>
@@ -133,9 +117,6 @@ export default function TodayScreen() {
               {week?.isUnload ? <Badge label="Unload week" tone="info" /> : null}
             </Row>
             <Text variant="h3">{week?.phase.name}</Text>
-            <Text variant="small" tone="secondary">
-              {week?.theme}
-            </Text>
             <ProgressBar value={plan.week / PROGRAMME_WEEKS} accessibilityLabel={`Week ${plan.week} of ${PROGRAMME_WEEKS}`} />
           </>
         )}
@@ -171,19 +152,16 @@ export default function TodayScreen() {
             </Row>
           </Card>
         ) : (
-          <Card>
+          <Card onPress={() => router.push('/check-in')} accessibilityLabel="Do your daily check-in">
             <Row gap={spacing.md}>
               <View style={styles.iconCircle}>
                 <Ionicons name="pulse" size={20} color={colors.accent} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyStrong">Daily check-in</Text>
-                <Text variant="small" tone="secondary">
-                  30 seconds. Sleep, fatigue, soreness, pain and recent load.
-                </Text>
-              </View>
+              <Text variant="bodyStrong" style={{ flex: 1 }}>
+                Daily check-in
+              </Text>
+              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
             </Row>
-            <Button label="Check in" variant="secondary" icon="pulse" onPress={() => router.push('/check-in')} />
           </Card>
         )
       ) : null}
@@ -205,10 +183,7 @@ export default function TodayScreen() {
                 </Notice>
               ) : null}
               <Text variant="h2">{(effective ?? plan.planned.session).title}</Text>
-              <Text variant="body" tone="secondary">
-                {(effective ?? plan.planned.session).purpose}
-              </Text>
-              <SessionMeta session={effective ?? plan.planned.session} />
+              <SessionMeta session={effective ?? plan.planned.session} compact />
               <LimitationNotice session={effective ?? plan.planned.session} limitations={profile.limitations} />
               {plannedDone ? (
                 <Notice tone="accent" title="Completed" icon="checkmark-circle">
@@ -232,7 +207,7 @@ export default function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <Text variant="h3">Rest day</Text>
                   <Text variant="small" tone="secondary">
-                    Adaptation happens during recovery. A walk, mobility, good food and 8+ hours of sleep.
+                    Walk, stretch, eat well, sleep.
                   </Text>
                 </View>
               </Row>
@@ -247,9 +222,6 @@ export default function TodayScreen() {
             Next session · {WEEKDAY_SHORT[upcoming.s.weekday]} {formatShortDate(upcoming.date)}
           </Text>
           <Text variant="bodyStrong">{upcoming.s.session.title}</Text>
-          <Text variant="small" tone="secondary">
-            {upcoming.s.session.purpose}
-          </Text>
         </Card>
       ) : null}
 
@@ -294,31 +266,6 @@ export default function TodayScreen() {
         </>
       ) : null}
 
-      {/* Progress / milestone */}
-      <SectionHeader title="Progress" action="See all" onAction={() => router.push('/progress')} />
-      {latestChange ? (
-        <Card onPress={() => router.push({ pathname: '/test/[id]', params: { id: latestChange.t.id } })} accessibilityLabel={`${latestChange.t.name} change ${latestChange.change}`}>
-          <Text variant="label" tone="secondary">
-            Latest retest · {latestChange.t.name}
-          </Text>
-          <Row>
-            <Text variant="h2">{latestChange.change}</Text>
-            <Badge label={latestChange.better ? 'Improved' : 'No improvement'} tone={latestChange.better ? 'accent' : 'neutral'} />
-          </Row>
-        </Card>
-      ) : null}
-      {milestone ? (
-        <Card>
-          <Text variant="label" tone="secondary">
-            Next milestone · Week {milestone.week}
-          </Text>
-          <Text variant="bodyStrong">{milestone.title}</Text>
-          <Text variant="small" tone="secondary">
-            {milestone.detail}
-          </Text>
-        </Card>
-      ) : null}
-
       <ConfirmModal
         visible={confirmStart}
         title="Check in first?"
@@ -343,5 +290,5 @@ const styles = StyleSheet.create({
   dayRest: { borderWidth: 0, backgroundColor: colors.surfaceRaised, width: 8, height: 8, marginVertical: 9 },
   dayDone: { backgroundColor: colors.accent, borderColor: colors.accent },
   dayToday: { borderColor: colors.accent },
-  dayMissed: { borderColor: colors.danger, borderStyle: 'dashed' },
+  dayMissed: { borderColor: colors.border, borderStyle: 'dashed' },
 });

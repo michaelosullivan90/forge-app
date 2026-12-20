@@ -10,7 +10,6 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { EQUIPMENT_LABEL, EXPERIENCE, FITNESS, GYM_ACCESS, WANTS, LIMITATION_LABEL, PATHWAY, POSITION_LABEL, RUNNING_BASE, SPORT_LABEL } from '@/data/labels';
 import { CAPACITY_LABEL, capacityFor } from '@/engine/pathway';
-import { positionProfile } from '@/data/positions';
 import { DEFAULT_MAX_SPEED, formatKmh } from '@/engine/running';
 import { positionBlock } from '@/engine/weekPlan';
 import { useStore } from '@/state/AppStore';
@@ -62,13 +61,7 @@ export default function ProfileScreen() {
       <Card>
         <Text variant="bodyStrong">{positionBlock(profile.position, profile.sport).title}</Text>
         <Text variant="small" tone="secondary">
-          {positionBlock(profile.position, profile.sport).why}
-        </Text>
-        <Text variant="small" tone="secondary">
           {positionBlock(profile.position, profile.sport).exercises.map((e) => e.name).join(' · ')}
-        </Text>
-        <Text variant="caption" tone="muted">
-          {positionProfile(profile.sport, profile.position).evidenceNote}
         </Text>
       </Card>
 
@@ -93,7 +86,7 @@ export default function ProfileScreen() {
 
       <SectionHeader title="About this prototype" />
       <Notice tone="info" title="Demonstration programme">
-        The 12-week programme and the check-in rules are a credible example built for this prototype. They must be reviewed by a qualified GAA strength and conditioning coach before real-world use. Check-in thresholds are provisional and not clinically validated. FORGE does not diagnose injuries or give medical clearance.
+        A worked example that needs review by a qualified GAA S&C coach. Check-in rules aren’t clinically validated, and FORGE doesn’t diagnose injuries or give medical clearance.
       </Notice>
       <Notice tone="accent" title="Your data stays on this device" icon="phone-portrait-outline">
         No account, no cloud. Everything works offline.

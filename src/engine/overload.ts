@@ -155,3 +155,20 @@ export function testedStartKg(name: string, maxes: LiftMaxes, reps: number, week
   if (t.fixedPct) return floorTo(e1rmFrom3RM(maxes[t.lift]!) * t.fixedPct);
   return testedLoad(t.lift, maxes[t.lift]!, reps, week);
 }
+
+/**
+ * One short line for busy screens: the week's key target without the
+ * explanation (the full suggestion stays in the expanded details).
+ *   "Week 2: 3 × 7 at a weight you could lift about 10 times. Do the…" → "3 × 7 at a weight you could lift about 10 times"
+ *   "Week 2: 3 × 3 — every rep maximal and crisp. Quality…"            → "Every rep maximal and crisp"
+ */
+export function shortSuggestion(text: string): string {
+  const body = text.replace(/^Week \d+:\s*/, '').replace(/\s*\(about \d+ reps? in reserve\)/, '');
+  const parts = body
+    .split(/\.\s+|\s+—\s+/)
+    .map((p) => p.trim().replace(/\.$/, ''))
+    .filter(Boolean);
+  const pureVolume = /^\d+ × [\d–]+( each (side|leg|arm))?$/;
+  const pick = parts.find((p) => !pureVolume.test(p)) ?? parts[0] ?? '';
+  return pick.charAt(0).toUpperCase() + pick.slice(1);
+}

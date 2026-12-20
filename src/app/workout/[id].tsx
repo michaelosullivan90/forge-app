@@ -40,6 +40,7 @@ import {
   type WorkoutStep,
 } from '@/engine/workout';
 import { RunRecordCard } from '@/components/run/RunRecordCard';
+import { VideoLink } from '@/components/session/SessionViews';
 import { SetLogger } from '@/components/workout/SetLogger';
 import { entryFromInputs, formatSet, previousSets, recommendSet, type SessionSets } from '@/engine/setLog';
 import type { Session } from '@/types';
@@ -92,6 +93,7 @@ export default function WorkoutScreen() {
   const [sets, setSets] = useState<SessionSets>(() => resumable?.sets ?? {});
   const [weightText, setWeightText] = useState('');
   const [repsText, setRepsText] = useState('');
+  const [showCues, setShowCues] = useState(false);
 
   // Feedback form
   const [rpe, setRpe] = useState<number | null>(null);
@@ -108,6 +110,7 @@ export default function WorkoutScreen() {
       setTimer(s?.isRest ? startTimer(t, s.timer, ts) : t);
       setNow(ts);
       finishedStepRef.current = null;
+      setShowCues(false);
       setRepStartDistance(s?.kind === 'run' && tracker.state.status === 'running' ? tracker.state.distanceM : null);
       // Show what was already logged for this set (e.g. after going back), otherwise empty boxes with grey hints.
       const logged = s?.log ? loggedSets[s.log.key]?.[s.log.setIndex] : undefined;
@@ -492,6 +495,11 @@ export default function WorkoutScreen() {
             {step.detail}
           </Text>
         ) : null}
+        {step.kind === 'set' || step.kind === 'warmup' ? (
+          <View style={{ alignSelf: 'center' }}>
+            <VideoLink name={step.title} />
+          </View>
+        ) : null}
       </View>
 
       {step.log && setRec ? (
@@ -506,7 +514,14 @@ export default function WorkoutScreen() {
         />
       ) : null}
 
-      {step.cues.length > 0 ? (
+      {step.cues.length > 0 && step.kind !== 'test' && !showCues ? (
+        <Pressable onPress={() => setShowCues(true)} accessibilityRole="button" style={{ alignSelf: 'center', padding: spacing.sm }}>
+          <Text variant="small" tone="muted">
+            Show coaching cues
+          </Text>
+        </Pressable>
+      ) : null}
+      {step.cues.length > 0 && (step.kind === 'test' || showCues) ? (
         <Card>
           <Text variant="label" tone="secondary">
             {step.kind === 'test' ? 'Protocol' : 'Coaching cues'}

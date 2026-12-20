@@ -8,6 +8,7 @@
  */
 import type { RunPrescription, Session } from '@/types';
 import { RUN_INTENSITY_LABEL } from '@/data/conditioning';
+import { shortSuggestion } from './overload';
 
 export type StepKind = 'warmup' | 'set' | 'run' | 'rest' | 'test' | 'cooldown';
 
@@ -85,7 +86,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               blockTitle: b.title,
               title: item.name,
               subtitle: `${b.label ?? ''}${idx + 1} · Set ${r} of ${item.sets} · ${side ? `${side} · ${item.holdSec} s` : item.reps}`,
-              detail: [item.suggestion, item.effort].filter(Boolean).join('\n'),
+              detail: [item.suggestion ? shortSuggestion(item.suggestion) : undefined, item.effort].filter(Boolean).join(' · '),
               cues: item.cues,
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,
@@ -120,7 +121,7 @@ export function buildSteps(session: Session): WorkoutStep[] {
               blockTitle: b.title,
               title: item.name,
               subtitle: `Set ${s} of ${item.sets} · ${side ? `${side} · ${item.holdSec} s` : item.reps}`,
-              detail: [item.suggestion, item.effort].filter(Boolean).join('\n'),
+              detail: [item.suggestion ? shortSuggestion(item.suggestion) : undefined, item.effort].filter(Boolean).join(' · '),
               cues: item.cues,
               timer: item.holdSec ? { mode: 'countdown', seconds: item.holdSec } : null,
               isRest: false,

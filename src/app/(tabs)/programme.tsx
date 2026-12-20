@@ -3,14 +3,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, IntensityBadge, Notice, Row, SectionHeader } from '@/components/ui/primitives';
+import { Badge, Card, Row, SectionHeader } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { CATEGORY_LABEL, PATHWAY } from '@/data/labels';
 import { positionBlock } from '@/engine/weekPlan';
 import { SLOT_SUMMARY } from '@/data/slotLabels';
-import { CAPACITY_LABEL, maxSessionsFor, weeklyStructure } from '@/engine/pathway';
+import { maxSessionsFor, weeklyStructure } from '@/engine/pathway';
 import { formatMas } from '@/engine/targets';
 import { PHASES } from '@/data/phases';
 import { PROGRAMME_WEEKS } from '@/engine/programme';
@@ -30,6 +30,7 @@ export default function ProgrammeScreen() {
   const { profile, programme, completions, today, saveProfile } = useStore();
   const current = profile ? programmeStatus(profile, today) : null;
   const [selected, setSelected] = useState(current?.week ?? 1);
+  const [showOptions, setShowOptions] = useState(false);
   if (!profile || !programme || !current) return null;
 
   const week = programme.weeks[selected - 1];
@@ -47,17 +48,12 @@ export default function ProgrammeScreen() {
         <Text variant="label" tone="secondary">
           Built for you
         </Text>
-        <Text variant="small" tone="secondary">
-          {`${positionBlock(profile.position, profile.sport).title}: ${positionBlock(profile.position, profile.sport).why}`}
-        </Text>
-        <Text variant="small" tone="secondary">
-          {`Running volume: ${CAPACITY_LABEL[programme.capacity].toLowerCase()} (from your recent running and fitness).`}
-        </Text>
-        <Text variant="small" tone={programme.mas ? 'accent' : 'secondary'}>
-          {programme.mas
-            ? `Running distances set from your 1200 m test — MAS pace ${formatMas(programme.mas)}.`
-            : 'Run the 1200 m test to set your personal running distances.'}
-        </Text>
+        <Text variant="bodyStrong">{positionBlock(profile.position, profile.sport).title}</Text>
+        {programme.mas ? (
+          <Text variant="small" tone="accent">
+            {`Running set from your 1200 m test · MAS pace ${formatMas(programme.mas)}`}
+          </Text>
+        ) : null}
         <Button
           label={programme.mas ? 'Update 1200 m result' : 'Enter 1200 m result'}
           variant="secondary"
@@ -127,12 +123,6 @@ export default function ProgrammeScreen() {
         </Row>
         {week.isUnload ? <Badge label="Unload week" tone="info" icon="trending-down" /> : null}
         <Text variant="bodyStrong">{week.theme}</Text>
-        <Text variant="small" tone="accent">
-          {`Objective: ${week.objective}`}
-        </Text>
-        <Text variant="small" tone="secondary">
-          {week.phase.description}
-        </Text>
         <Text variant="caption" tone="muted">
           Starts Monday {formatShortDate(dateForSession(profile.startDate, week.week, 0))}
         </Text>
@@ -180,12 +170,9 @@ export default function ProgrammeScreen() {
             </Text>
             <View style={{ flex: 1, gap: 4 }}>
               <Text variant="bodyStrong">{s.session.title}</Text>
-              <Row gap={spacing.xs}>
-                <Text variant="caption" tone="muted">
-                  {CATEGORY_LABEL[s.session.category]} · ~{s.session.durationMin} min
-                </Text>
-              </Row>
-              <IntensityBadge intensity={s.session.intensity} />
+              <Text variant="caption" tone="muted">
+                {CATEGORY_LABEL[s.session.category]} · ~{s.session.durationMin} min
+              </Text>
             </View>
             <View style={{ alignItems: 'center', gap: 2 }}>
               <Ionicons name={st.icon} size={22} color={st.color} />
@@ -197,11 +184,11 @@ export default function ProgrammeScreen() {
         );
       })}
 
-      <SectionHeader title="Weekly structure options" />
-      <Card>
-        <Text variant="small" tone="secondary">
-          Busy week coming up? Every option keeps speed, strength and aerobic work. More sessions add low-load work, never extra hard days.
-        </Text>
+      {showOptions ? (
+        <Card>
+          <Text variant="label" tone="secondary">
+            Sessions per week
+          </Text>
         {[3, 4, 5].filter((n) => n <= maxSessionsFor(profile)).map((n) => {
           const opt = weeklyStructure({ ...profile, preferredSessions: n });
           const active = programme.weeks[0].sessions.length === opt.slots.length && profile.preferredSessions === n;
@@ -216,15 +203,15 @@ export default function ProgrammeScreen() {
               {!active ? <Button label="Use" variant="secondary" fullWidth={false} onPress={() => saveProfile({ ...profile, preferredSessions: n })} /> : null}
             </View>
           );
-        })}
-      </Card>
+          })}
+        </Card>
+      ) : (
+        <Button label="Change sessions per week" variant="ghost" icon="options-outline" onPress={() => setShowOptions(true)} />
+      )}
 
       <Button label="Conditioning session library" variant="secondary" icon="albums-outline" onPress={() => router.push('/library')} />
       <Button label="Evidence behind the programme" variant="ghost" icon="library-outline" onPress={() => router.push('/evidence')} />
 
-      <Notice tone="info" title="How the week is organised">
-        Demanding days (speed, heavy legs, plyometrics, interval running) are spread apart, with upper-body, tempo or hip days in between. Running follows your sheets: block 1 (weeks 1–4), block 2 (weeks 5–8), the week-8 level held in weeks 9–11, then the week 12 retest.
-      </Notice>
     </Screen>
   );
 }

@@ -64,10 +64,7 @@ export function SetLogger({ rec, bodyweight, weightText, repsText, onWeight, onR
         </View>
       </View>
       <Text variant="caption" tone="secondary">
-        {rec.last ? `Last time: ${formatSet(rec.last)}. ${rec.reason}` : rec.reason}
-      </Text>
-      <Text variant="caption" tone="muted">
-        Grey = suggested. Leave a box blank and tap Set done to log the suggestion.
+        {rec.last ? `Last time ${formatSet(rec.last)} · ${rec.reason}` : rec.reason}
       </Text>
     </View>
   );

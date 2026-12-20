@@ -40,21 +40,6 @@ export default function ProgressScreen() {
     <Screen>
       <Text variant="h1">Progress</Text>
 
-      <View style={styles.demoRow}>
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong">Preview with sample data</Text>
-          <Text variant="caption" tone="muted">
-            Shows invented figures so you can see how charts look. Never mixed with your records.
-          </Text>
-        </View>
-        <Switch
-          value={demo}
-          onValueChange={setDemo}
-          trackColor={{ true: colors.accent, false: colors.surfaceRaised }}
-          thumbColor={demo ? colors.onAccent : colors.textSecondary}
-          accessibilityLabel="Show sample data"
-        />
-      </View>
       {demo ? (
         <Notice tone="warning" title="Sample data — not your results">
           Everything below is demonstration data. Turn this off to see your own records.
@@ -82,9 +67,6 @@ export default function ProgressScreen() {
         ) : (
           <EmptyState icon="calendar-outline" title="Nothing yet" message={status.status === 'not-started' ? `Your programme starts ${formatShortDate(profile.startDate)}.` : 'Complete your first session to start tracking.'} />
         )}
-        <Text variant="caption" tone="muted">
-          Week number below each bar. Bar = completed; outline = planned.
-        </Text>
       </Card>
 
       <SectionHeader title="Training load" />
@@ -99,15 +81,17 @@ export default function ProgressScreen() {
         ) : (
           <EmptyState icon="pulse-outline" title="No load recorded" message="Each completed session’s effort × minutes builds this chart." />
         )}
-        <Text variant="caption" tone="muted">
-          Session load = effort rating (1–10) × minutes. Expect it to drop in unload weeks 4 and 8.
-        </Text>
+        {weekly.some((w) => w.load > 0) ? (
+          <Text variant="caption" tone="muted">
+            Effort × minutes, per week.
+          </Text>
+        ) : null}
       </Card>
 
       <SectionHeader title="Fitness & strength tests" action="Record a test" onAction={() => router.push('/test')} />
       {testsWithResults.length === 0 ? (
         <Card>
-          <EmptyState icon="stopwatch-outline" title="No test results yet" message="Record your Week 1 baseline: the 1200 m time trial and your 3RM lifts. You’ll compare against your own results — not a universal standard." actionLabel="Record a test" onAction={() => router.push('/test')} />
+          <EmptyState icon="stopwatch-outline" title="No test results yet" message="Start with the 1200 m time trial and your 3RM lifts." actionLabel="Record a test" onAction={() => router.push('/test')} />
         </Card>
       ) : (
         testsWithResults.map((t) => <TestCard key={t.id} test={t} results={resultsForTest(results, t.id)} demo={demo} />)
@@ -149,6 +133,18 @@ export default function ProgressScreen() {
       ) : null}
 
       <Button label="Open test library" variant="secondary" icon="stopwatch-outline" onPress={() => router.push('/test')} />
+      <View style={styles.demoRow}>
+        <View style={{ flex: 1 }}>
+          <Text variant="small" tone="secondary">Preview charts with sample data</Text>
+        </View>
+        <Switch
+          value={demo}
+          onValueChange={setDemo}
+          trackColor={{ true: colors.accent, false: colors.surfaceRaised }}
+          thumbColor={demo ? colors.onAccent : colors.textSecondary}
+          accessibilityLabel="Show sample data"
+        />
+      </View>
     </Screen>
   );
 }

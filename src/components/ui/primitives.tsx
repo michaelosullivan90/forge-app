@@ -184,7 +184,7 @@ export function MetaItem({ icon, label }: { icon: IconName; label: string }) {
   return (
     <View style={styles.meta}>
       <Ionicons name={icon} size={15} color={colors.textMuted} />
-      <Text variant="small" tone="secondary">
+      <Text variant="small" tone="secondary" style={{ flexShrink: 1 }}>
         {label}
       </Text>
     </View>

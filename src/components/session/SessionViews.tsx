@@ -3,10 +3,12 @@
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { CATEGORY_LABEL, EQUIPMENT_LABEL, LIMITATION_LABEL } from '@/data/labels';
 import { RUN_INTENSITY_LABEL } from '@/data/conditioning';
+import { videoUrlFor } from '@/data/videos';
+import { shortSuggestion } from '@/engine/overload';
 import { colors, radius, spacing } from '@/theme/tokens';
 import type { BlockItem, Limitation, Session, SessionBlock } from '@/types';
 import { formatDuration } from '@/utils/date';
@@ -17,17 +19,23 @@ export function equipmentText(session: Session): string {
   return session.equipment.length === 0 ? 'No equipment' : session.equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ');
 }
 
-export function SessionMeta({ session }: { session: Session }) {
+export function SessionMeta({ session, compact }: { session: Session; compact?: boolean }) {
+  if (compact) {
+    return (
+      <Row gap={spacing.md}>
+        <IntensityBadge intensity={session.intensity} />
+        <MetaItem icon="time-outline" label={`~${session.durationMin} min`} />
+      </Row>
+    );
+  }
   return (
     <View style={{ gap: spacing.sm }}>
       <Row>
         <Badge label={CATEGORY_LABEL[session.category]} tone="accent" />
         <IntensityBadge intensity={session.intensity} />
       </Row>
-      <Row gap={spacing.lg}>
-        <MetaItem icon="time-outline" label={`~${session.durationMin} min`} />
-        <MetaItem icon="barbell-outline" label={equipmentText(session)} />
-      </Row>
+      <MetaItem icon="time-outline" label={`~${session.durationMin} min · effort ${session.targetRpe[0]}–${session.targetRpe[1]}/10`} />
+      <MetaItem icon="barbell-outline" label={equipmentText(session)} />
     </View>
   );
 }
@@ -49,8 +57,8 @@ export function LimitationNotice({ session, limitations }: { session: Session; l
   );
 }
 
-function itemSummary(item: BlockItem): string {
-  if (item.type === 'exercise') return `${item.sets} × ${item.reps}${item.restSec ? ` · rest ${formatDuration(item.restSec)}` : ''}`;
+function itemSummary(item: BlockItem, showRest = true): string {
+  if (item.type === 'exercise') return `${item.sets} × ${item.reps}${showRest && item.restSec ? ` · rest ${formatDuration(item.restSec)}` : ''}`;
   if (item.type === 'run') {
     const work = item.distanceM ? `${item.distanceM} m` : item.durationSec ? (item.durationSec >= 60 ? `${Math.round(item.durationSec / 60)} min` : `${item.durationSec} s`) : '';
     const reps = item.sets > 1 ? `${item.sets} sets × ${item.repsPerSet} × ${work}` : item.repsPerSet > 1 ? `${item.repsPerSet} × ${work}` : work;
@@ -61,7 +69,29 @@ function itemSummary(item: BlockItem): string {
   return item.optional ? 'Optional test' : 'Test';
 }
 
-function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
+/** Small "Watch demo" button that opens a technique video for the exercise. */
+export function VideoLink({ name, compact }: { name: string; compact?: boolean }) {
+  const url = videoUrlFor(name);
+  if (!url) return null;
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(url)}
+      accessibilityRole="link"
+      accessibilityLabel={`Watch a demo video of ${name}`}
+      hitSlop={8}
+      style={({ pressed }) => [styles.video, pressed && { opacity: 0.6 }]}
+    >
+      <Ionicons name="play-circle" size={compact ? 22 : 18} color={colors.accent} />
+      {compact ? null : (
+        <Text variant="caption" tone="accent">
+          Watch demo
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+function ItemRow({ item, prefix, inSuperset }: { item: BlockItem; prefix?: string; inSuperset?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.item}>
@@ -78,11 +108,11 @@ function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
             {item.type === 'exercise' && item.substituted ? <Badge label="Equipment swap" tone="info" /> : null}
           </Row>
           <Text variant="small" tone="accent">
-            {itemSummary(item)}
+            {itemSummary(item, !inSuperset)}
           </Text>
           {item.type === 'exercise' && item.suggestion ? (
             <Text variant="caption" tone="secondary">
-              {item.suggestion}
+              {shortSuggestion(item.suggestion)}
             </Text>
           ) : null}
           {item.type === 'run' && item.target ? (
@@ -91,13 +121,15 @@ function ItemRow({ item, prefix }: { item: BlockItem; prefix?: string }) {
             </Text>
           ) : null}
         </View>
+        {item.type === 'exercise' ? <VideoLink name={item.name} compact /> : null}
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
       </Pressable>
       {open ? (
         <View style={styles.itemBody}>
           {item.type === 'exercise' ? (
             <>
-              {item.suggestion ? <Detail label="This week" value={item.suggestion} /> : null}
+              <VideoLink name={item.name} />
+              {item.suggestion ? <Detail label="This week" value={item.suggestion.replace(/^Week \d+:\s*/, '')} /> : null}
               {item.effort ? <Detail label={item.suggestion ? 'Notes' : 'Effort'} value={item.effort} /> : null}
               <Cues cues={item.cues} />
               <Detail label="Progression" value={item.progression} />
@@ -161,17 +193,24 @@ function Cues({ cues, title = 'Coaching cues' }: { cues: string[]; title?: strin
 export function BlockView({ block }: { block: SessionBlock }) {
   return (
     <View style={styles.block}>
-      <Text variant="label" tone="secondary">
-        {block.title}
-      </Text>
-      {block.note ? (
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text variant="label" tone="secondary">
+          {block.title}
+        </Text>
+        {block.superset ? (
+          <Text variant="caption" tone="muted">
+            One of each, then rest
+          </Text>
+        ) : null}
+      </Row>
+      {block.note && block.kind === 'test' ? (
         <Text variant="small" tone="muted">
           {block.note}
         </Text>
       ) : null}
       <View style={{ gap: spacing.sm }}>
         {block.items.map((item, i) => (
-          <ItemRow key={`${block.id}-${i}`} item={item} prefix={block.label && block.label.length <= 2 ? `${block.label}${i + 1}` : undefined} />
+          <ItemRow key={`${block.id}-${i}`} item={item} inSuperset={block.superset} prefix={block.label && block.label.length <= 2 ? `${block.label}${i + 1}` : undefined} />
         ))}
       </View>
     </View>
@@ -209,5 +248,6 @@ const styles = StyleSheet.create({
   item: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   itemHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, minHeight: 56 },
   itemBody: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.md },
+  video: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 2 },
   warm: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.xs },
 });

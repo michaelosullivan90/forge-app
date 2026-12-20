@@ -1,10 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { BlockView, LimitationNotice, SessionMeta, WarmUpList } from '@/components/session/SessionViews';
 import { Button } from '@/components/ui/Button';
-import { Badge, Card, EmptyState, Notice, Row, SectionHeader } from '@/components/ui/primitives';
-import { EVIDENCE_BY_ID, EVIDENCE_LEVEL_LABEL } from '@/data/evidence';
+import { Card, EmptyState, Notice } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { getScheduledById, getSessionById } from '@/engine/programme';
@@ -53,43 +52,12 @@ export default function SessionDetail() {
         </Notice>
       ) : null}
 
-      <Card>
-        <Text variant="label" tone="accent">
-          Purpose
-        </Text>
-        <Text variant="body">{session.purpose}</Text>
-        <Text variant="small" tone="secondary">
-          {session.adaptation}
-        </Text>
-      </Card>
-
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="label" tone="secondary">
-            Intended effort
-          </Text>
-          <Text variant="bodyStrong">{`${session.targetRpe[0]}–${session.targetRpe[1]} / 10`}</Text>
-        </Row>
-        <Text variant="caption" tone="muted">
-          Compare with how hard it feels. Consistently much harder than this means FORGE will suggest holding progression.
-        </Text>
-      </Card>
+      <Text variant="body" tone="secondary">
+        {session.purpose}
+      </Text>
 
       {session.positionNote ? <Notice tone="accent" title="Position emphasis" icon="person">{session.positionNote}</Notice> : null}
 
-      <Card>
-        <Text variant="label" tone="secondary">
-          Where it fits
-        </Text>
-        <Text variant="small" tone="secondary">
-          {session.planContext}
-        </Text>
-        {scheduled && !session.variantOf ? (
-          <Text variant="small" tone="secondary">
-            {scheduled.scheduleNote}
-          </Text>
-        ) : null}
-      </Card>
       {scheduled?.scheduleWarning && !session.variantOf ? <Notice tone="warning">{scheduled.scheduleWarning}</Notice> : null}
       <LimitationNotice session={session} limitations={profile.limitations} />
 
@@ -115,29 +83,11 @@ export default function SessionDetail() {
         </Card>
       ) : null}
 
-      <SectionHeader title="Why it's designed this way" action="All evidence" onAction={() => router.push('/evidence')} />
-      <Card>
-        {session.evidence.map((id) => {
-          const e = EVIDENCE_BY_ID[id];
-          if (!e) return null;
-          return (
-            <View key={id} style={{ gap: 2 }}>
-              <Row gap={spacing.xs}>
-                <Badge label={EVIDENCE_LEVEL_LABEL[e.level]} tone={e.level === 'peer-reviewed' ? 'accent' : e.level === 'practitioner' ? 'info' : 'neutral'} />
-              </Row>
-              <Text variant="smallStrong">{e.title}</Text>
-              <Text variant="caption" tone="muted">
-                {e.application}
-              </Text>
-            </View>
-          );
-        })}
-      </Card>
-
-      <SectionHeader title="Note" />
-      <Text variant="caption" tone="muted">
-        Demonstration programme. Loads are guided by effort (how many reps you have left), not fixed weights. Review with a qualified coach before real-world use.
-      </Text>
+      <Pressable onPress={() => router.push('/evidence')} accessibilityRole="link" style={{ paddingVertical: spacing.sm }}>
+        <Text variant="caption" tone="muted">
+          Demonstration programme — review with a qualified coach. <Text variant="caption" tone="accent">Why it’s built this way</Text>
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
