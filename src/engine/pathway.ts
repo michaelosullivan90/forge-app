@@ -9,7 +9,7 @@
  */
 import type { Capacity, Equipment, Experience, FitnessLevel, GymAccess, Pathway, PlayerWant, Profile, SlotKey, Weekday } from '@/types';
 import { DEFAULT_MAX_SPEED } from './running';
-import { buildWeek, type PlanInput } from './weekPlan';
+import { buildWeek, isRunKey, type PlanInput } from './weekPlan';
 
 export function recommendPathway(experience: Experience, fitness: FitnessLevel): Pathway {
   if (experience === 'novice') return 'club';
@@ -59,8 +59,9 @@ export const GYM_ACCESS_EQUIPMENT: Record<GymAccess, Equipment[]> = {
 
 export const MIN_TRAINING_DAYS = 3;
 
+/** Most gym/speed sessions a week (running is chosen separately, 1–3). */
 export function maxSessionsFor(p: Pick<Profile, 'pathway' | 'experience'>): number {
-  if (p.pathway === 'performance') return 6;
+  if (p.pathway === 'performance') return 5;
   return p.experience === 'novice' ? 4 : 5;
 }
 
@@ -85,6 +86,10 @@ export function forgeDays(p: Pick<Profile, 'trainingDays' | 'clubTrainingDays'>)
 
 export interface WeeklyStructure {
   slots: SlotKey[];
+  /** Gym/speed sessions. */
+  gym: SlotKey[];
+  /** Running sessions. */
+  runs: SlotKey[];
   notes: string[];
 }
 
@@ -101,17 +106,19 @@ function wantsFor(p: Pick<Profile, 'wants' | 'goal'>): PlayerWant[] {
 export function planInputFor(p: Profile, week: number, mas: number | null): { input: PlanInput; notes: string[] } {
   const notes: string[] = [];
   const available = forgeDays(p).length;
-  const sessionsPerWeek = Math.max(1, Math.min(p.preferredSessions, available, maxSessionsFor(p)));
+  const sessionsPerWeek = Math.max(1, Math.min(p.preferredSessions, available, maxSessionsFor(p), 5));
+  const runningSessions = p.runningSessions ?? 2;
   const exclude: SlotKey[] = [];
   if (p.clubTrainingDays.length >= 2) {
     exclude.push('interval');
-    notes.push(`Your ${p.clubTrainingDays.length} club sessions cover high-intensity running, so FORGE leaves out its interval running session.`);
+    notes.push(`Your ${p.clubTrainingDays.length} club sessions cover high-intensity running, so FORGE leaves out its interval session and keeps your extra running aerobic.`);
   }
+  if (runningSessions === 3) notes.push('Three runs a week: FORGE spreads them out, cuts aerobic capacity to two sets, uses the lighter Power Primer instead of Plyometric Day and trims gym accessories. Intervals and main lifts stay full.');
   const hasGym = p.equipment.includes('barbell');
   if (!hasGym) notes.push('No barbell gym: strength days use your Minimal Equipment Pitch Prep session instead.');
   const reducedRunning = capacityFor(p) === 'low' && week <= 4;
   if (capacityFor(p) === 'low') notes.push('Low recent running: weeks 1–4 use the first two running sets only, so volume builds gradually.');
-  if (p.preferredSessions > available) notes.push(`You asked for ${p.preferredSessions} sessions but only ${available} non-club days are available.`);
+  if (p.preferredSessions > available) notes.push(`You asked for ${p.preferredSessions} gym sessions but only ${available} non-club days are available, so some running shares a day.`);
   if (mas === null) notes.push('No 1200 m result yet — the test comes first, then your running distances are set from it.');
   return {
     input: {
@@ -120,6 +127,7 @@ export function planInputFor(p: Profile, week: number, mas: number | null): { in
       position: p.position,
       wants: wantsFor(p),
       sessionsPerWeek,
+      runningSessions,
       mas,
       maxSpeed: p.maxSpeedMps ?? DEFAULT_MAX_SPEED,
       exclude,
@@ -133,5 +141,13 @@ export function planInputFor(p: Profile, week: number, mas: number | null): { in
 /** The sessions a typical week contains (week 3), for previews and the structure options card. */
 export function weeklyStructure(p: Profile, mas: number | null = 4): WeeklyStructure {
   const { input, notes } = planInputFor(p, 3, mas);
-  return { slots: buildWeek(input).map((i) => i.key), notes };
+  const slots = buildWeek(input).map((i) => i.key);
+  const runs = slots.filter(isRunKey);
+  const gym = slots.filter((k) => !isRunKey(k) && k !== 'hips' && k !== 'hips2');
+  return { slots, gym, runs, notes };
+}
+
+/** One-line summary of a week's structure, e.g. "Gym: Speed · Strength & power · Upper body. Hip mobility Tue + Thu. Running: Interval running · Aerobic capacity". */
+export function structureSummary(w: Pick<WeeklyStructure, 'gym' | 'runs'>, label: (k: SlotKey) => string): string {
+  return [`Gym: ${w.gym.map(label).join(' · ')}`, 'Hip mobility: Tue + Thu', `Running: ${w.runs.length ? w.runs.map(label).join(' · ') : 'none'}`].join('\n');
 }

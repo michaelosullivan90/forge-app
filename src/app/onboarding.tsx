@@ -23,7 +23,7 @@ import {
   WANTS,
   SPORT_LABEL,
 } from '@/data/labels';
-import { GYM_ACCESS_EQUIPMENT, MIN_TRAINING_DAYS, maxSessionsFor, pathwayReason, recommendedSessions, recommendPathway, weeklyStructure } from '@/engine/pathway';
+import { GYM_ACCESS_EQUIPMENT, MIN_TRAINING_DAYS, maxSessionsFor, pathwayReason, recommendedSessions, recommendPathway, structureSummary, weeklyStructure } from '@/engine/pathway';
 import { positionProfile } from '@/data/positions';
 import { SLOT_SUMMARY } from '@/data/slotLabels';
 import { useStore } from '@/state/AppStore';
@@ -63,6 +63,7 @@ export default function Onboarding() {
       runningBase: 'moderate',
       clubTrainingDays: [],
       preferredSessions: 4,
+      runningSessions: 2,
       wants: [],
       maxSpeedMps: null,
     },
@@ -310,21 +311,23 @@ export default function Onboarding() {
             })}
           </View>
           <Text variant="caption" tone="muted">
-            Club sessions count as demanding days. FORGE plans around them and drops its own hard conditioning if needed.
+            Club sessions count as demanding days. FORGE plans around them and keeps its own running aerobic if you have two or more.
           </Text>
-          <Label text="FORGE sessions per week" />
+          <Label text="Gym sessions per week" />
           <Row>
-            {[3, 4, 5, 6].filter((n) => n <= maxSessionsFor(draft)).map((n) => (
-              <Chip key={n} label={`${n}${n === recommendedSessions(draft) ? ' · rec.' : ''}`} selected={draft.preferredSessions === n} accessibilityLabel={`${n} sessions per week`} onPress={() => set('preferredSessions', n)} />
+            {[2, 3, 4, 5].filter((n) => n <= maxSessionsFor(draft)).map((n) => (
+              <Chip key={n} label={`${n}${n === recommendedSessions(draft) ? ' · rec.' : ''}`} selected={draft.preferredSessions === n} accessibilityLabel={`${n} gym sessions per week`} onPress={() => set('preferredSessions', n)} />
+            ))}
+          </Row>
+          <Label text="Running sessions per week" />
+          <Row>
+            {([1, 2, 3] as const).map((n) => (
+              <Chip key={n} label={`${n}${n === (draft.wants.includes('engine') ? 3 : 2) ? ' · rec.' : ''}`} selected={(draft.runningSessions ?? 2) === n} accessibilityLabel={`${n} running sessions per week`} onPress={() => set('runningSessions', n)} />
             ))}
           </Row>
           {draft.trainingDays.length >= MIN_TRAINING_DAYS ? (
-            <Notice tone="accent" title={`${structure.slots.length} FORGE sessions per week`}>
-              {[
-                structure.slots.map((sl) => SLOT_SUMMARY[sl]).join(' · '),
-                ...structure.notes,
-                'Extra sessions are low-load. FORGE never adds hard days just because you have free days.',
-              ].join('\n')}
+            <Notice tone="accent" title="Your week">
+              {[structureSummary(structure, (k) => SLOT_SUMMARY[k]), ...structure.notes].join('\n')}
             </Notice>
           ) : null}
         </>
@@ -405,7 +408,7 @@ function Summary({ draft }: { draft: Draft }) {
     ['Running base', RUNNING_BASE[draft.runningBase].label],
     ['Days', [...draft.trainingDays].sort((a, b) => a - b).map((d) => WEEKDAY_SHORT[d]).join(', ')],
     ['Club days', draft.clubTrainingDays.length ? [...draft.clubTrainingDays].sort((a, b) => a - b).map((d) => WEEKDAY_SHORT[d]).join(', ') : 'None'],
-    ['Sessions', `${draft.preferredSessions} per week`],
+    ['Sessions', `${draft.preferredSessions} gym + ${draft.runningSessions ?? 2} running per week`],
   ];
   return (
     <View style={styles.summary}>

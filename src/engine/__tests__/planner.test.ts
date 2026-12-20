@@ -30,14 +30,28 @@ describe('only your own sessions', () => {
 describe('inter-county week (high-low)', () => {
   const prog = buildProgramme(elite, { mas: MAS });
   const wk = (n: number) => prog.weeks[n - 1].sessions;
-  test('7-day layout: Mon/Wed/Fri high, Tue low, Thu off, Sat aerobic, Sun optional bike', () => {
+  test('Mon–Sat layout: Mon/Wed/Fri high, hip mobility Tue + Thu, Sat aerobic, Sun off', () => {
     const w = wk(3);
-    expect(w.map((s) => s.weekday)).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(w.map((s) => s.weekday)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(w.find((s) => s.weekday === 0)!.session.intensity).toBe('high');
     expect(w.find((s) => s.weekday === 2)!.session.intensity).toBe('high');
     expect(w.find((s) => s.weekday === 4)!.session.intensity).toBe('high');
-    expect(w.find((s) => s.weekday === 1)!.session.title).toMatch(/Tempo \+ Robustness/);
-    expect(w.find((s) => s.weekday === 6)!.session.title).toMatch(/^Optional/);
+    expect(w.find((s) => s.weekday === 1)!.session.title).toBe('Hip Mobility');
+    expect(w.find((s) => s.weekday === 3)!.session.title).toBe('Hip Mobility');
+    expect(w.find((s) => s.weekday === 5)!.session.title).toBe('Aerobic Capacity');
+  });
+  test('running count: 1 → Wed intervals only; 3 → + Tue tempo, with the load tailored', () => {
+    const one = buildProgramme({ ...elite, runningSessions: 1 }, { mas: MAS }).weeks[2].sessions;
+    expect(one.map((s) => s.weekday)).toEqual([0, 1, 2, 3, 4]);
+    const three = buildProgramme({ ...elite, runningSessions: 3 }, { mas: MAS }).weeks[2].sessions;
+    expect(three.find((s) => s.weekday === 1)!.session.title).toBe('Tempo + Hip Mobility');
+    expect(three.find((s) => s.weekday === 4)!.session.title).toMatch(/Power Primer/);
+    const aerobicSets = (ss: typeof three) => ss.find((s) => s.weekday === 5)!.session.blocks.flatMap((b) => b.items).filter((i) => i.type === 'run').length;
+    expect(aerobicSets(three)).toBe(2);
+    expect(aerobicSets(wk(3))).toBe(3);
+  });
+  test('the bike is not in the plan (it lives in the session bank)', () => {
+    expect(prog.weeks.flatMap((w) => w.sessions).some((s) => s.session.slot === 'bike')).toBe(false);
   });
   test('no two high days back to back in any week', () => {
     for (const w of prog.weeks) {
@@ -146,5 +160,92 @@ describe('your own sessions', () => {
     expect(validateCustom({ ...gym, name: ' ' })).toContain('Give the session a name.');
     expect(validateCustom({ ...run, runs: [{ sets: 1, reps: 0, recoverySec: 0, setRecoverySec: 0 }] }).length).toBeGreaterThan(0);
     expect(validateCustom(gym)).toEqual([]);
+  });
+});
+
+describe('gym-first week with 1–3 runs', () => {
+  const all7 = { ...profile, trainingDays: [0, 1, 2, 3, 4, 5, 6] as Profile['trainingDays'] };
+  const parts = (s: { session: { parts?: string[]; slot: string } }) => s.session.parts ?? [s.session.slot];
+  const runSlots = ['interval', 'aerobic', 'tempo', 'mas-test'];
+  const weekOf = (p: Profile, w = 3, mas: number | null = MAS) => buildProgramme(p, { mas }).weeks[w - 1].sessions;
+
+  test.each([
+    [1, ['interval']],
+    [2, ['interval', 'aerobic']],
+    [3, ['interval', 'aerobic', 'tempo']],
+  ] as const)('%i run(s) a week → %j', (n, expected) => {
+    for (const p of [profile, all7, elite]) {
+      const runs = weekOf({ ...p, runningSessions: n }).flatMap(parts).filter((k) => runSlots.includes(k));
+      expect([...runs].sort()).toEqual([...expected].sort());
+    }
+  });
+
+  test('running is never on two days in a row, and there is always a rest day', () => {
+    for (const p of [profile, all7, { ...all7, preferredSessions: 5 }, { ...profile, clubTrainingDays: [2] as Profile['clubTrainingDays'] }]) {
+      for (const n of [1, 2, 3] as const) {
+        for (const w of [2, 3, 6]) {
+          const sessions = weekOf({ ...p, runningSessions: n }, w);
+          const runDays = sessions.filter((s) => parts(s).some((k) => runSlots.includes(k))).map((s) => s.weekday);
+          for (const d of runDays) expect(runDays).not.toContain((d + 1) % 7);
+          expect(sessions.length).toBeLessThan(7);
+        }
+      }
+    }
+  });
+
+  test('hip mobility is every Tuesday and Thursday', () => {
+    for (const p of [profile, all7, elite, { ...profile, trainingDays: [0, 2, 4, 5] as Profile['trainingDays'] }]) {
+      for (const w of [1, 3, 12]) {
+        const sessions = weekOf(p, w);
+        expect(parts(sessions.find((s) => s.weekday === 1)!)).toContain('hips');
+        expect(parts(sessions.find((s) => s.weekday === 3)!)).toContain('hips2');
+      }
+    }
+  });
+
+  test('three runs: load accounted for (aerobic 2 sets, lighter power day, trimmed strength), intervals full', () => {
+    const p2 = { ...all7, preferredSessions: 5, runningSessions: 2 as const };
+    const p3 = { ...p2, runningSessions: 3 as const };
+    const find = (ss: ReturnType<typeof weekOf>, slot: string) => ss.find((s) => parts(s).includes(slot))!.session;
+    const runCount = (s: ReturnType<typeof find>, title: string) => s.blocks.filter((b) => b.title === title).flatMap((b) => b.items).filter((i) => i.type === 'run').length;
+    const w2 = weekOf(p2, 3);
+    const w3 = weekOf(p3, 3);
+    expect(runCount(find(w2, 'aerobic'), 'Aerobic Capacity')).toBe(3);
+    expect(runCount(find(w3, 'aerobic'), 'Aerobic Capacity')).toBe(2);
+    expect(runCount(find(w3, 'interval'), 'Interval Running')).toBe(3);
+    expect(find(weekOf(p2, 3), 'plyo').title).toMatch(/Plyometric|Plyometrics/);
+    expect(find(w3, 'plyo').title).toMatch(/Primer/);
+    const exercises = (s: ReturnType<typeof find>) => s.blocks.flatMap((b) => b.items).filter((i) => i.type === 'exercise').length;
+    const strengthOnly = (p: Profile) => getSessionById(buildProgramme(p, { mas: MAS }), p, 'w6-strength')!;
+    expect(exercises(strengthOnly({ ...p3 }))).toBeLessThanOrEqual(exercises(strengthOnly({ ...p2 })));
+    expect(buildProgramme(p3, { mas: MAS }).structureNotes.join(' ')).toMatch(/Three runs/);
+  });
+
+  test('the 1200 m test gets fresh legs: first on its day, never with heavy legs or plyometrics', () => {
+    for (const p of [profile, all7, { ...all7, preferredSessions: 5 }]) {
+      for (const n of [1, 2, 3] as const) {
+        const day = weekOf({ ...p, runningSessions: n }, 2, null).find((s) => parts(s).includes('mas-test'))!;
+        expect(parts(day)[0]).toBe('mas-test');
+        expect(parts(day).filter((k) => ['strength', 'plyo'].includes(k))).toEqual([]);
+      }
+    }
+  });
+
+  test('two club nights: no interval session, running stays aerobic', () => {
+    const p = { ...all7, clubTrainingDays: [1, 3] as Profile['clubTrainingDays'], runningSessions: 2 as const };
+    const keys = weekOf(p).flatMap(parts);
+    expect(keys).not.toContain('interval');
+    expect(keys).toEqual(expect.arrayContaining(['aerobic', 'tempo']));
+  });
+
+  test('your own sessions live in the bank — never in the plan unless you swap one in', () => {
+    const cs: CustomSession = { id: 'cs-bank', name: 'My arms', type: 'gym', exercises: [{ name: 'Barbell curl', sets: 3, reps: '10', restSec: 60 }], runs: [], createdAt: '2026-01-01' };
+    const plain = buildProgramme(profile, { mas: MAS, customSessions: [cs] });
+    expect(plain.weeks.flatMap((w) => w.sessions).some((s) => s.session.id.includes('cs-bank'))).toBe(false);
+    const mon = plain.weeks[2].sessions.find((s) => s.weekday === 0)!;
+    const swapped = buildProgramme(profile, { mas: MAS, customSessions: [cs], planEdits: { '3': { 0: { kind: 'custom', id: 'cs-bank' } } } });
+    expect(swapped.weeks[2].sessions.find((s) => s.weekday === 0)!.session.title).toBe('My arms');
+    expect(swapped.weeks[2].sessions.some((s) => s.session.id === mon.session.id)).toBe(false);
+    expect(swapped.weeks[3].sessions.some((s) => s.session.id.includes('cs-bank'))).toBe(false);
   });
 });

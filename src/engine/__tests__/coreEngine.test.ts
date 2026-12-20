@@ -70,7 +70,9 @@ describe('core sessions and week planner', () => {
     expect(targetMinutes([])).toBe(45);
   });
   test('the requested number of sessions', () => {
-    for (const n of [3, 4, 5, 6]) expect(buildWeek({ ...base, sessionsPerWeek: n })).toHaveLength(n);
+    const gym = (n: number) => buildWeek({ ...base, sessionsPerWeek: n }).filter((x) => ['speed', 'speed2', 'strength', 'upper', 'plyo'].includes(x.key));
+    for (const n of [2, 3, 4, 5]) expect(gym(n)).toHaveLength(n);
+    expect(gym(6)).toHaveLength(5);
   });
   test('goalkeepers get lower running volume', () => {
     const run = buildWeek({ ...base, position: 'goalkeeper' }).find((x) => x.kind === 'run');

@@ -11,8 +11,10 @@ const P = (o: Partial<Profile>): Profile => ({ ...baseProfile, ...o });
 const MAS = 4; // 1200 m in 5:00
 const runs = (s: Session) => s.blocks.flatMap((b) => b.items).filter((i): i is RunPrescription => i.type === 'run');
 const week = (p: Profile, w: number, mas: number | null = MAS) => buildProgramme(p, { mas }).weeks[w - 1];
-const slots = (p: Profile, w: number, mas: number | null = MAS) => week(p, w, mas).sessions.map((s) => s.session.slot);
-const bySlot = (p: Profile, w: number, slot: string, mas: number | null = MAS) => week(p, w, mas).sessions.find((s) => s.session.slot === slot)?.session;
+const partsOf = (s: Session) => s.parts ?? [s.slot];
+const slots = (p: Profile, w: number, mas: number | null = MAS) => week(p, w, mas).sessions.flatMap((s) => partsOf(s.session));
+/** The day's session that includes this slot (sessions sharing a day are joined). */
+const bySlot = (p: Profile, w: number, slot: string, mas: number | null = MAS) => week(p, w, mas).sessions.find((s) => partsOf(s.session).includes(slot as never))?.session;
 
 describe('pathway and capacity', () => {
   test('novices start on Club Development', () => {
@@ -36,16 +38,17 @@ describe('12-week structure', () => {
   });
 
   test('week 1 and week 12 use the Testing Day; week 12 retests the 1200 m', () => {
-    expect(bySlot(baseProfile, 1, 'strength')?.title).toBe('Testing Day (3RM)');
-    expect(bySlot(baseProfile, 12, 'strength')?.title).toBe('Testing Day (3RM)');
-    expect(bySlot(baseProfile, 6, 'strength')?.title).toBe('Full Body Strength & Power');
+    expect(bySlot(baseProfile, 1, 'strength')?.title).toMatch(/Testing Day/);
+    expect(bySlot(baseProfile, 12, 'strength')?.title).toMatch(/Testing Day/);
+    expect(bySlot(baseProfile, 6, 'strength')?.title).toMatch(/^(Full Body Strength & Power|.*Strength.*)$/);
+    expect(bySlot(baseProfile, 6, 'strength')?.title).not.toMatch(/Testing/);
     expect(slots(baseProfile, 12)).toContain('mas-test');
   });
 
   test('without a 1200 m result, the test is scheduled and MAS-based runs wait', () => {
     expect(slots(baseProfile, 2, null)).toContain('mas-test');
     expect(slots(baseProfile, 2, null)).not.toContain('interval');
-    expect(bySlot(baseProfile, 2, 'mas-test', null)?.testIds).toEqual(['time-trial-1200']);
+    expect(bySlot(baseProfile, 2, 'mas-test', null)?.testIds).toContain('time-trial-1200');
   });
 
   test('running distances come from MAS (sheet values at MAS 4.0)', () => {
@@ -74,8 +77,13 @@ describe('12-week structure', () => {
 });
 
 describe('weekly structure and scheduling', () => {
-  test('the preferred number of sessions is respected', () => {
-    for (const n of [3, 4, 5]) expect(week(P({ preferredSessions: n }), 3).sessions).toHaveLength(n);
+  test('the preferred number of gym sessions is respected, with running and hip mobility on top', () => {
+    const gymSlots = ['speed', 'speed2', 'strength', 'upper', 'plyo'];
+    for (const n of [2, 3, 4, 5]) {
+      const all = slots(P({ preferredSessions: n, trainingDays: [0, 1, 2, 3, 4, 5, 6] }), 3);
+      expect(all.filter((k) => gymSlots.includes(k))).toHaveLength(n);
+      expect(all.filter((k) => k === 'hips' || k === 'hips2')).toHaveLength(2);
+    }
   });
 
   test('sessions are never on club days', () => {
@@ -91,14 +99,14 @@ describe('weekly structure and scheduling', () => {
 
   test('no barbell gym → strength days use the pitch session, no upper-body day', () => {
     const p = P({ gymAccess: 'none', equipment: [], preferredSessions: 6, trainingDays: [0, 1, 2, 3, 4, 5, 6] });
-    expect(bySlot(p, 3, 'strength')?.title).toBe('Minimal Equipment Pitch Prep');
+    expect(bySlot(p, 3, 'strength')?.title).toMatch(/Pitch Prep/);
     expect(slots(p, 3)).not.toContain('upper');
   });
 
   test('demanding days are kept apart when there is room', () => {
     const p = P({ trainingDays: [0, 1, 2, 3, 4, 5, 6], preferredSessions: 4 });
     const w = week(p, 3);
-    const high = w.sessions.filter((s) => SLOT_LOAD[s.session.slot] === 'high').map((s) => s.weekday).sort();
+    const high = w.sessions.filter((s) => partsOf(s.session).some((k) => SLOT_LOAD[k] === 'high')).map((s) => s.weekday).sort();
     for (let i = 1; i < high.length; i++) expect(high[i] - high[i - 1]).toBeGreaterThanOrEqual(2);
   });
 
@@ -121,8 +129,11 @@ describe('weekly structure and scheduling', () => {
 describe('core sessions in the app format', () => {
   test('sessions keep Warm-up then lettered supersets', () => {
     const s = bySlot(baseProfile, 3, 'strength')!;
-    expect(s.blocks[0].title).toBe('Warm-up');
-    expect(s.blocks.filter((b) => b.superset).map((b) => b.label)).toEqual(['A', 'B', 'C', 'D']);
+    // A shared day starts with the first session's opening block (the gym warm-up, or the run).
+    expect(['Warm-up', 'Aerobic Capacity', 'Extensive Tempo', 'Interval Running']).toContain(s.blocks[0].title);
+    const letters = s.blocks.filter((b) => b.superset).map((b) => b.label);
+    expect(letters.slice(0, 4)).toEqual(['A', 'B', 'C', 'D']);
+    letters.forEach((l, i) => expect(l).toBe(String.fromCharCode(65 + i)));
   });
 
   test('speed days carry the position block', () => {
@@ -132,7 +143,7 @@ describe('core sessions in the app format', () => {
   });
 
   test('testing day turns 3RM lifts into recordable tests', () => {
-    expect(bySlot(baseProfile, 1, 'strength')?.testIds).toEqual(['front-squat-3rm', 'bench-3rm', 'trap-bar-3rm', 'weighted-chin-up-3rm']);
+    expect(bySlot(baseProfile, 1, 'strength')?.testIds).toEqual(expect.arrayContaining(['front-squat-3rm', 'bench-3rm', 'trap-bar-3rm', 'weighted-chin-up-3rm']));
   });
 });
 

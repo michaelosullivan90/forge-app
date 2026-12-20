@@ -2,6 +2,7 @@
  * Builds a player's full 12-week programme from their profile.
  * Pure functions only — the same profile always produces the same programme.
  */
+import { SLOT_LOAD } from '@/data/slotLabels';
 import { UNLOAD_WEEKS, WEEK_OBJECTIVES, WEEK_THEMES, phaseForWeek } from '@/data/phases';
 import type {
   CustomSession,
@@ -18,12 +19,13 @@ import type {
   Weekday,
 } from '@/types';
 import { customToSession } from './custom';
-import { bikeSession, eliteWeek } from './elite';
-import { describePlacement, scheduleWeek } from './scheduler';
+import { bikeSession, combineDay, eliteWeek } from './elite';
+import { describePlacement, layoutWeek, type Placement } from './scheduler';
 import type { LiftMaxes } from './overload';
 import { capacityFor, planInputFor } from './pathway';
 import { planItemToSession, recoverySession } from './sessionAdapter';
-import { buildWeek, coreItem, positionBlock, runItem, targetMinutes } from './weekPlan';
+import { buildWeek, coreItem, HIP_DAYS, isRunKey, positionBlock, runItem, targetMinutes, type PlanItem } from './weekPlan';
+import type { AdaptContext } from './sessionAdapter';
 
 export const PROGRAMME_WEEKS = 12;
 
@@ -141,6 +143,31 @@ export function applyPlanEdits(
   });
 }
 
+/**
+ * Standard week: gym/speed sessions on the player's days, hip mobility
+ * Tue + Thu, runs placed by the scheduler. Sessions sharing a day are joined
+ * into one, in order (speed → running → gym → hip mobility).
+ */
+function standardWeek(items: PlanItem[], ctx: AdaptContext, trainingDays: Weekday[], clubDays: Weekday[]): ScheduledSession[] {
+  const byKey = new Map(items.map((i) => [i.key, planItemToSession(i, ctx)]));
+  const keys = items.map((i) => i.key);
+  const hips = keys.filter((k): k is 'hips' | 'hips2' => k === 'hips' || k === 'hips2').map((k) => ({ slot: k, weekday: HIP_DAYS[k] as Weekday }));
+  const gym = keys.filter((k) => !isRunKey(k) && k !== 'hips' && k !== 'hips2');
+  const runs = keys.filter(isRunKey);
+  const days = layoutWeek(gym, runs, hips, trainingDays, clubDays);
+  // One representative (hardest) slot per day for the placement notes.
+  const rank = { high: 0, moderate: 1, low: 2 } as const;
+  const lead = days.map((d) => ({ weekday: d.weekday, slot: [...d.slots].sort((a, b) => rank[SLOT_LOAD[a]] - rank[SLOT_LOAD[b]])[0] }));
+  return days.map((d) => {
+    const placement: Placement = lead.find((l) => l.weekday === d.weekday)!;
+    const { note, warning } = describePlacement(lead, placement, clubDays);
+    const sessions = d.slots.map((k) => byKey.get(k)!).filter(Boolean);
+    const hipNote = d.slots.some((k) => k === 'hips' || k === 'hips2') ? ' Hip mobility is every Tuesday and Thursday.' : '';
+    const clubNote = clubDays.includes(d.weekday) ? ' Do it before or after club training.' : '';
+    return { session: combineDay(sessions), weekday: d.weekday, scheduleNote: `${note}${hipNote}${clubNote}`, scheduleWarning: warning };
+  });
+}
+
 export function buildProgramme(profile: Profile, options: BuildOptions = {}): Programme {
   const mas = options.mas ?? null;
   const pb = positionBlock(profile.position, profile.sport);
@@ -150,21 +177,13 @@ export function buildProgramme(profile: Profile, options: BuildOptions = {}): Pr
   for (let week = 1; week <= PROGRAMME_WEEKS; week++) {
     const { input, notes } = planInputFor(profile, week, mas);
     if (week === 1) structureNotes = notes.filter((n) => !n.startsWith('Low recent running') || capacityFor(profile) === 'low');
-    if (week === 1 && profile.level === 'inter-county') structureNotes = ['Inter-county structure: six days a week, Mon–Sun with Thursday off. Your training days and sessions-per-week setting are not used.', ...structureNotes.filter((n) => n.startsWith('No 1200'))];
+    if (week === 1 && profile.level === 'inter-county') structureNotes = ['Inter-county structure: fixed Mon–Sat week with Sunday off. Your training days and gym-sessions setting are not used; your running choice is.', ...structureNotes.filter((n) => n.startsWith('No 1200') || n.startsWith('Three runs'))];
     const phase = phaseForWeek(week);
     const ctx = { week, phaseName: phase.name, theme: WEEK_THEMES[week], positionTitle: pb.title, positionWhy: pb.why, maxes: options.maxes };
-    const items = buildWeek(input);
-    const byKey = new Map(items.map((i) => [i.key, planItemToSession(i, ctx)]));
-    const placements = scheduleWeek(items.map((i) => i.key), profile.trainingDays, profile.clubTrainingDays);
     const elite = profile.level === 'inter-county';
     const planned: ScheduledSession[] = elite
       ? eliteWeek(input, ctx).map((d) => ({ session: d.session, weekday: d.weekday, scheduleNote: d.note }))
-      : placements
-      .map((p) => {
-        const { note, warning } = describePlacement(placements, p, profile.clubTrainingDays);
-        return { session: byKey.get(p.slot)!, weekday: p.weekday, scheduleNote: note, scheduleWarning: warning };
-      })
-      .sort((a, b) => a.weekday - b.weekday);
+      : standardWeek(buildWeek(input), ctx, profile.trainingDays, profile.clubTrainingDays);
     const build = (choice: PlanChoice, weekday: Weekday): Session | null => {
       const id = editedSessionId(week, weekday, choice);
       if (choice.kind === 'core') {

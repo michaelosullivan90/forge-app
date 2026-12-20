@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, OptionCard, Row, SectionHeader } from '@/components/ui/primitives';
+import { Badge, Card, Chip, OptionCard, Row, SectionHeader } from '@/components/ui/primitives';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
@@ -49,7 +49,7 @@ export default function ProgrammeScreen() {
       <View style={{ gap: spacing.xs }}>
         <Text variant="h1">Programme</Text>
         <Text variant="small" tone="secondary">
-          12-week off-season · {PATHWAY[programme.pathway].label} · {programme.weeks[0].sessions.length} sessions/week
+          12-week off-season · {PATHWAY[programme.pathway].label} · {programme.weeks[0].sessions.length} training days/week
         </Text>
       </View>
 
@@ -140,7 +140,7 @@ export default function ProgrammeScreen() {
       <SectionHeader title="Sessions" action={editing ? 'Done' : 'Edit week'} onAction={() => setEditing(!editing)} />
       {editing ? (
         <Text variant="caption" tone="muted">
-          Tap a day to swap, move or add a session. Changes only affect week {week.week}.
+          Tap a day to swap it, replace it from the Session bank, or rest. Changes only affect week {week.week}.
         </Text>
       ) : null}
       {WEEKDAY_SHORT.map((label, d) => {
@@ -204,7 +204,7 @@ export default function ProgrammeScreen() {
       {planEdits[String(week.week)] ? (
         <Button label={`Reset week ${week.week} to the plan`} variant="ghost" icon="refresh" onPress={() => resetWeek(week.week)} />
       ) : null}
-      <Button label="My sessions" variant="secondary" icon="create-outline" onPress={() => router.push('/custom')} />
+      <Button label="Session bank" variant="secondary" icon="albums-outline" onPress={() => router.push({ pathname: '/bank', params: { week: String(week.week) } })} />
 
       {showOptions ? (
         <Card>
@@ -213,13 +213,13 @@ export default function ProgrammeScreen() {
           </Text>
           <OptionCard
             title="Standard"
-            description="Fits your training days and club nights. 3–5 sessions a week."
+            description="Gym-first week on your training days, around club nights. Hip mobility Tue + Thu, running on top."
             selected={!elite}
             onPress={() => setLevel('standard')}
           />
           <OptionCard
             title="Inter-county (high level)"
-            description="Your sessions arranged high-low over 7 days: speed + gym together on Mon/Wed/Fri, easy Tue, Thu off, aerobic Sat, optional bike Sun. For experienced, well-conditioned players."
+            description="High-low over Mon–Sat: speed + gym together on Mon/Wed/Fri, hip mobility Tue + Thu, aerobic Sat (2+ runs), Sunday off. For experienced, well-conditioned players."
             selected={elite}
             onPress={() => setLevel('inter-county')}
           />
@@ -235,26 +235,55 @@ export default function ProgrammeScreen() {
           ) : null}
         </Card>
       ) : null}
+      {showOptions ? (
+        <Card>
+          <Text variant="label" tone="secondary">
+            Running sessions per week
+          </Text>
+          <Text variant="caption" tone="muted">
+            On top of the gym plan. 1 = intervals · 2 = + aerobic capacity · 3 = + tempo.
+          </Text>
+          <Row>
+            {([1, 2, 3] as const).map((n) => (
+              <Chip
+                key={n}
+                label={`${n} run${n === 1 ? '' : 's'}`}
+                selected={(profile.runningSessions ?? 2) === n}
+                accessibilityLabel={`${n} running sessions per week`}
+                onPress={() => saveProfile({ ...profile, runningSessions: n })}
+              />
+            ))}
+          </Row>
+          {(profile.runningSessions ?? 2) === 3 ? (
+            <Text variant="caption" tone="warning">
+              Three runs adds leg load: they’re spread out, aerobic capacity is cut to two sets, Plyometric Day becomes the lighter Power Primer and gym accessories are trimmed.
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
       {showOptions && !elite ? (
         <Card>
           <Text variant="label" tone="secondary">
-            Sessions per week
+            Gym sessions per week
           </Text>
-        {[3, 4, 5].filter((n) => n <= maxSessionsFor(profile)).map((n) => {
-          const opt = weeklyStructure({ ...profile, preferredSessions: n });
-          const active = programme.weeks[0].sessions.length === opt.slots.length && profile.preferredSessions === n;
-          return (
-            <View key={n} style={styles.option}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="bodyStrong">{`${n} sessions${active ? ' · current' : ''}`}</Text>
-                <Text variant="caption" tone="muted">
-                  {opt.slots.map((sl) => SLOT_SUMMARY[sl]).join(' · ')}
-                </Text>
+          {[2, 3, 4, 5].filter((n) => n <= maxSessionsFor(profile)).map((n) => {
+            const opt = weeklyStructure({ ...profile, preferredSessions: n });
+            const active = profile.preferredSessions === n;
+            return (
+              <View key={n} style={styles.option}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="bodyStrong">{`${n} gym sessions${active ? ' · current' : ''}`}</Text>
+                  <Text variant="caption" tone="muted">
+                    {opt.gym.map((sl) => SLOT_SUMMARY[sl]).join(' · ')}
+                  </Text>
+                </View>
+                {!active ? <Button label="Use" variant="secondary" fullWidth={false} onPress={() => saveProfile({ ...profile, preferredSessions: n })} /> : null}
               </View>
-              {!active ? <Button label="Use" variant="secondary" fullWidth={false} onPress={() => saveProfile({ ...profile, preferredSessions: n })} /> : null}
-            </View>
-          );
+            );
           })}
+          <Text variant="caption" tone="muted">
+            Plus hip mobility every Tuesday and Thursday.
+          </Text>
         </Card>
       ) : null}
       {!showOptions ? <Button label="Change weekly structure" variant="ghost" icon="options-outline" onPress={() => setShowOptions(true)} /> : null}

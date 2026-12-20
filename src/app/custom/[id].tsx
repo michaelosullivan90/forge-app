@@ -42,8 +42,8 @@ function Field({ label, value, onChange, width, keyboard = 'number-pad', placeho
 }
 
 export default function CustomEditor() {
-  const params = useLocalSearchParams<{ id: string; type?: string; week?: string; day?: string }>();
-  const { customSessions, saveCustomSession, deleteCustomSession, setDayChoice, programme } = useStore();
+  const params = useLocalSearchParams<{ id: string; type?: string }>();
+  const { customSessions, saveCustomSession, deleteCustomSession, programme } = useStore();
   const existing = customSessions.find((c) => c.id === params.id);
   const [type, setType] = useState<'gym' | 'run'>(existing?.type ?? (params.type === 'run' ? 'run' : 'gym'));
   const [name, setName] = useState(existing?.name ?? '');
@@ -93,19 +93,14 @@ export default function CustomEditor() {
     if (problems.length) return;
     const cs = { ...draft, id: existing?.id ?? newId('custom'), createdAt: existing?.createdAt ?? new Date().toISOString() };
     saveCustomSession(cs);
-    if (params.week && params.day) {
-      setDayChoice(Number(params.week), Number(params.day), { kind: 'custom', id: cs.id });
-      // Back past the day picker to the week you were editing.
-      if (router.canDismiss()) router.dismiss(2);
-      else router.navigate('/programme');
-    } else router.back();
+    router.back();
   };
 
   const setEx = (i: number, patch: Partial<ExDraft>) => setExercises((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const setRun = (i: number, patch: Partial<RunDraft>) => setRuns((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   return (
-    <Screen title={existing ? 'Edit session' : 'New session'} backIcon="close" footer={<Button label={params.week ? 'Save and add to day' : 'Save session'} size="lg" icon="checkmark" onPress={save} />}>
+    <Screen title={existing ? 'Edit session' : 'New session'} backIcon="close" footer={<Button label="Save to session bank" size="lg" icon="checkmark" onPress={save} />}>
       <TextInput value={name} onChangeText={setName} placeholder="Session name, e.g. Upper pump" placeholderTextColor={colors.textMuted} style={[styles.input, styles.name]} accessibilityLabel="Session name" maxLength={40} />
 
       {!existing ? (
@@ -216,7 +211,7 @@ export default function CustomEditor() {
       <ConfirmModal
         visible={confirmDelete}
         title="Delete this session?"
-        message="It’s removed from My sessions and from any days you added it to. Sets you already logged are kept."
+        message="It’s removed from your Session bank and from any days you swapped it into. Sets you already logged are kept."
         onDismiss={() => setConfirmDelete(false)}
         actions={[
           { label: 'Delete', variant: 'danger', onPress: () => { if (existing) deleteCustomSession(existing.id); setConfirmDelete(false); router.back(); } },

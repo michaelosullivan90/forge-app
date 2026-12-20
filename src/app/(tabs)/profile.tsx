@@ -17,7 +17,7 @@ import { colors, spacing } from '@/theme/tokens';
 import { formatShortDate, WEEKDAY_SHORT } from '@/utils/date';
 
 export default function ProfileScreen() {
-  const { profile, programme, resetAll, completions, checkIns, testResults } = useStore();
+  const { profile, resetAll, completions, checkIns, testResults } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
   if (!profile) return null;
 
@@ -33,7 +33,7 @@ export default function ProfileScreen() {
     ['Running base', `${RUNNING_BASE[profile.runningBase].label} → ${CAPACITY_LABEL[capacityFor(profile)]}`],
     ['Training days', profile.trainingDays.map((d) => WEEKDAY_SHORT[d]).join(', ')],
     ['Club days', profile.clubTrainingDays.length ? profile.clubTrainingDays.map((d) => WEEKDAY_SHORT[d]).join(', ') : 'None'],
-    ['FORGE sessions', `${programme?.weeks[0].sessions.length ?? profile.preferredSessions} per week`],
+    ['Week', `${profile.level === 'inter-county' ? 'Inter-county' : `${profile.preferredSessions} gym`} + ${profile.runningSessions ?? 2} running · hip mobility Tue/Thu`],
     ['Programme start', `Monday ${formatShortDate(profile.startDate)}`],
   ];
 

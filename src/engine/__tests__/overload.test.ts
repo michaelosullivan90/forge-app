@@ -84,7 +84,7 @@ describe('in the app', () => {
       { id: 'a', testId: 'trap-bar-3rm', date: '2026-01-05', value: 140, notes: '', createdAt: '2026-01-05T10:00:00Z' },
     ]);
     expect(maxes).toEqual({ 'trap-bar': 140 });
-    const w3 = buildProgramme(baseProfile, { mas: 4, maxes }).weeks[2].sessions.find((s) => s.session.slot === 'strength')!.session;
+    const w3 = buildProgramme(baseProfile, { mas: 4, maxes }).weeks[2].sessions.find((s) => (s.session.parts ?? [s.session.slot]).includes('strength'))!.session;
     const tbd = w3.blocks.flatMap((b) => b.items).find((i) => i.type === 'exercise' && i.name === 'Trap bar deadlift');
     expect(tbd && tbd.type === 'exercise' && tbd.suggestion).toMatch(/122\.5 kg/);
   });

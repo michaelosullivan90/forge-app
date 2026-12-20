@@ -8,8 +8,8 @@ import { positionBlock } from '../weekPlan';
 import { baseProfile } from '../testFixtures';
 
 const P = (o: Partial<Profile>): Profile => ({ ...baseProfile, ...o });
-const slots = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.map((s) => s.session.slot);
-const speedDay = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.find((s) => s.session.slot === 'speed')!.session;
+const slots = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.flatMap((s) => s.session.parts ?? [s.session.slot]);
+const speedDay = (p: Profile, w = 3) => buildProgramme(p, { mas: 4 }).weeks[w - 1].sessions.find((s) => (s.session.parts ?? [s.session.slot]).includes('speed'))!.session;
 
 describe('position-specific GAA movement', () => {
   const positions: Position[] = ['goalkeeper', 'full-back-line', 'half-back-line', 'midfield', 'half-forward-line', 'full-forward-line'];
@@ -21,10 +21,10 @@ describe('position-specific GAA movement', () => {
 
   test('backs and goalkeepers always get the acceleration & COD day', () => {
     for (const w of [2, 3, 4]) {
-      expect(speedDay(P({ position: 'full-back-line' }), w).title).toBe('Acceleration & Change of Direction');
-      expect(speedDay(P({ position: 'goalkeeper' }), w).title).toBe('Acceleration & Change of Direction');
+      expect(speedDay(P({ position: 'full-back-line' }), w).title).toMatch(/^Acceleration/);
+      expect(speedDay(P({ position: 'goalkeeper' }), w).title).toMatch(/^Acceleration/);
     }
-    expect(speedDay(P({ position: 'midfield' }), 4).title).toBe('Max Velocity Day');
+    expect(speedDay(P({ position: 'midfield' }), 4).title).toMatch(/^Max Velocity/);
   });
 
   test('hurlers add rotational striking power', () => {
@@ -32,27 +32,28 @@ describe('position-specific GAA movement', () => {
     expect(positionBlock('midfield', 'football').exercises.some((e) => e.tags.includes('rotation'))).toBe(false);
   });
 
-  test('position shifts the week', () => {
-    expect(slots(P({ position: 'midfield' }))).toContain('aerobic');
-    expect(slots(P({ position: 'half-back-line' }))).toContain('tempo');
-    expect(slots(P({ position: 'goalkeeper' }))).toContain('plyo');
+  test('position shifts the gym week', () => {
+    expect(slots(P({ position: 'goalkeeper', preferredSessions: 3 }))).toContain('plyo');
+    expect(slots(P({ position: 'midfield', preferredSessions: 3 }))).not.toContain('plyo');
+    expect(slots(P({ position: 'full-forward-line', preferredSessions: 3 }))).toContain('speed2');
   });
 });
 
 describe('player wants', () => {
   const ff = (wants: Profile['wants']) => P({ position: 'full-forward-line', wants });
   test('each want changes what is in the week', () => {
-    expect(slots(ff(['engine']))).toContain('aerobic');
-    expect(slots(ff(['speed']))).toContain('plyo');
-    expect(slots(ff(['injury-proofing']))).toContain('hips');
-    expect(slots(ff(['strength']))).toContain('upper');
+    const three = (wants: Profile['wants']) => slots({ ...ff(wants), preferredSessions: 3 });
+    expect(three(['speed'])).toContain('plyo');
+    expect(three([])).not.toContain('plyo');
+    expect(three(['strength'])).toContain('upper');
+    expect(three([])).not.toContain('upper');
   });
   test('shorter sessions really are shorter', () => {
     const total = (p: Profile) => buildProgramme(p, { mas: 4 }).weeks[2].sessions.reduce((t, s) => t + s.session.durationMin, 0);
     expect(total(P({ wants: ['short-sessions'] }))).toBeLessThan(total(P({ wants: [] })));
   });
   test('older profiles without wants fall back to their goal', () => {
-    expect(slots(P({ position: 'full-forward-line', wants: [], goal: 'engine' }))).toContain('aerobic');
+    expect(slots(P({ position: 'full-forward-line', wants: [], goal: 'speed-power', preferredSessions: 3 }))).toContain('plyo');
   });
 });
 
@@ -94,7 +95,9 @@ describe('progression advice (response-based)', () => {
   });
 
   test('sessions much harder than intended → hold', () => {
-    const c = { ...allWeek1, ...Object.fromEntries(week2.slice(0, 2).map((s) => [s.session.id, completion(s.session.id, 10, '2026-01-14')])) };
+    const easierDays = week2.filter((s) => s.session.targetRpe[1] <= 8).slice(0, 2);
+    expect(easierDays).toHaveLength(2);
+    const c = { ...allWeek1, ...Object.fromEntries(easierDays.map((s) => [s.session.id, completion(s.session.id, 10, '2026-01-14')])) };
     const a = advise(c);
     expect(a.status).toBe('hold');
     expect(a.reasons[0]).toMatch(/harder than intended/);

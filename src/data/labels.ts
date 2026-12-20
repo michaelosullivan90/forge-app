@@ -102,12 +102,13 @@ export const CATEGORY_LABEL: Record<SessionCategory, string> = {
   interval: 'Interval running',
   tempo: 'Extensive tempo',
   'aerobic-capacity': 'Aerobic capacity',
+  mobility: 'Mobility',
 };
 
 export const WANTS: Record<PlayerWant, { label: string; description: string }> = {
   speed: { label: 'Speed', description: 'Extra plyometric and sprint days' },
-  engine: { label: 'Engine', description: 'More aerobic capacity and tempo running' },
+  engine: { label: 'Engine', description: 'Recommends 3 runs a week for more aerobic work' },
   strength: { label: 'Strength', description: 'Upper-body strength day kept in the week' },
-  'injury-proofing': { label: 'Stay injury-free', description: 'Hip, groin and hinge robustness session' },
+  'injury-proofing': { label: 'Stay injury-free', description: 'Built in for everyone: hip mobility every Tue + Thu' },
   'short-sessions': { label: 'Shorter sessions', description: 'Sessions capped at about 35 minutes' },
 };

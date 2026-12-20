@@ -58,6 +58,7 @@ export type Limitation = 'hamstring' | 'groin' | 'knee' | 'ankle' | 'lower-back'
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type TrainingLevel = 'standard' | 'inter-county';
+export type RunningCount = 1 | 2 | 3;
 
 export interface Profile {
   name: string;
@@ -75,7 +76,7 @@ export interface Profile {
   runningBase: RunningBase;
   /** Days the player already trains with their club (counted as demanding days). */
   clubTrainingDays: Weekday[];
-  /** How many FORGE sessions the player wants per week (3–6). */
+  /** How many gym/speed sessions the player wants per week (2–5). Running is added on top (runningSessions). */
   preferredSessions: number;
   /** What the player wants most from the off-season (multi-select). */
   wants: PlayerWant[];
@@ -83,6 +84,8 @@ export interface Profile {
   maxSpeedMps: number | null;
   /** 'inter-county' = optional six-day high-low structure for high-level players. Default 'standard'. */
   level?: TrainingLevel;
+  /** Running sessions per week on top of the gym plan (1–3). Default 2. */
+  runningSessions?: RunningCount;
   /** ISO date (YYYY-MM-DD) of the Monday that week 1 begins. */
   startDate: string;
   createdAt: string;
@@ -108,7 +111,8 @@ export type SessionCategory =
   // MAS-based running
   | 'interval'
   | 'tempo'
-  | 'aerobic-capacity';
+  | 'aerobic-capacity'
+  | 'mobility';
 
 export type Intensity = 'low' | 'moderate' | 'high';
 
@@ -254,6 +258,8 @@ export interface Session {
   coolDown: WarmUpItem[];
   /** Any test ids this session includes. */
   testIds?: string[];
+  /** Slots done together on this day (set when sessions share a day), in order. */
+  parts?: SlotKey[];
   /** Set when this is an adjusted variant (reduced / recovery). */
   variantOf?: string;
   /** Intended session effort (1–10), used to compare with the athlete's rating. */
@@ -277,6 +283,8 @@ export type SlotKey =
   | 'aerobic'
   | 'plyo'
   | 'hips'
+  /** Second weekly hip mobility session (Tue + Thu). */
+  | 'hips2'
   | 'mas-test'
   | 'recovery'
   /** A session the player built themselves. */

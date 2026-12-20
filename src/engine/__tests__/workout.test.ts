@@ -1,6 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 import { buildProgramme } from '../programme';
-import { GYM_ACCESS_EQUIPMENT } from '../pathway';
+import { GYM_ACCESS_EQUIPMENT, planInputFor } from '../pathway';
+import { planItemToSession } from '../sessionAdapter';
+import { runItem } from '../weekPlan';
 import {
   addTime,
   buildSteps,
@@ -40,8 +42,15 @@ const profile: Profile = {
 };
 
 const programme = buildProgramme(profile, { mas: 4 });
-const sessionFor = (w: number, slot: string) => programme.weeks[w - 1].sessions.find((s) => s.session.slot === slot)!.session;
-const interval = buildProgramme({ ...profile, preferredSessions: 6, trainingDays: [0, 1, 2, 3, 4, 5, 6] }, { mas: 4 }).weeks[1].sessions.find((s) => s.session.slot === 'interval')!.session;
+const sessionFor = (w: number, slot: string) => programme.weeks[w - 1].sessions.find((s) => (s.session.parts ?? [s.session.slot]).includes(slot as never))!.session;
+// The interval session on its own (in the plan it may share a day with a gym session).
+const interval = planItemToSession(runItem('interval', 'interval', 'Running', planInputFor(profile, 2, 4).input, false)!, {
+  week: 2,
+  phaseName: 'Block 1',
+  theme: '',
+  positionTitle: '',
+  positionWhy: '',
+});
 const conditioning = interval;
 
 describe('step building', () => {
@@ -76,7 +85,7 @@ describe('step building', () => {
 
   test('test sessions include test steps with their test id', () => {
     expect(buildSteps(sessionFor(1, 'strength')).some((s) => s.kind === 'test' && s.testId === 'front-squat-3rm')).toBe(true);
-    const noMas = buildProgramme(profile).weeks[1].sessions.find((s) => s.session.slot === 'mas-test')!.session;
+    const noMas = buildProgramme(profile).weeks[1].sessions.find((s) => (s.session.parts ?? [s.session.slot]).includes('mas-test'))!.session;
     expect(buildSteps(noMas).some((s) => s.kind === 'test' && s.testId === 'time-trial-1200')).toBe(true);
   });
 });

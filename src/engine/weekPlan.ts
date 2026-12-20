@@ -148,7 +148,10 @@ export interface PlanInput {
   sport: Sport;
   position: Position;
   wants: PlayerWant[];
+  /** Gym/speed sessions per week (2–5). Running is added on top. */
   sessionsPerWeek: number;
+  /** Running sessions per week on top of the gym plan (1–3). Default 2. */
+  runningSessions?: 1 | 2 | 3;
   /** MAS from the 1200 m test (m/s), or null if not tested yet. */
   mas: number | null;
   maxSpeed: number;
@@ -222,17 +225,55 @@ export function coreItem(key: SlotKey, id: string, slot: string, target: number,
   return { key, kind: 'core', slot, session, minutes: sessionMinutes(session), changes };
 }
 
-export function runItem(key: SlotKey, type: RunType, slot: string, input: PlanInput, reduced: boolean): PlanItem | null {
+export function runItem(key: SlotKey, type: RunType, slot: string, input: PlanInput, reduced: boolean, reducedWhy = 'Goalkeeper volume'): PlanItem | null {
   if (type !== 'tempo' && input.mas === null) return null; // MAS-based runs need the test first (see buildWeek)
   const short = input.wants.includes('short-sessions');
   const r = runSession(type, input.week, input.mas ?? 0, input.maxSpeed, { short, reduced });
-  const changes = [...(short ? ['Final set left out (short sessions)'] : []), ...(reduced ? ['Goalkeeper volume: first two sets only'] : [])];
+  const changes = [...(short ? ['Final set left out (short sessions)'] : []), ...(reduced ? [`${reducedWhy}: first two sets only`] : [])];
   return { key, kind: 'run', slot, run: r, minutes: runMinutes(r) + 10, changes };
 }
 
+// ---------- The week: gym first, running on top ----------
+
+/** Hip mobility (Lower Strength & Hip Prep) is done twice a week, always Tuesday and Thursday. */
+export const HIP_DAYS = { hips: 1, hips2: 3 } as const;
+
+export type RunKey = 'interval' | 'aerobic' | 'tempo' | 'mas-test';
+export const RUN_KEYS: RunKey[] = ['interval', 'aerobic', 'tempo', 'mas-test'];
+export const isRunKey = (k: SlotKey): k is RunKey => (RUN_KEYS as SlotKey[]).includes(k);
+
 /**
- * Builds one week. Week 1 and week 12 swap the gym day for Testing Day;
- * week 12 also asks for the 1200 m retest.
+ * Which running sessions the week gets, in priority order:
+ *  1 run → intervals (the most potent for fitness),
+ *  2 runs → + aerobic capacity,
+ *  3 runs → + extensive tempo.
+ * The 1200 m test takes the interval's place until there is a result (and
+ * in week 12, the retest). Aerobic capacity needs a MAS, so it is skipped
+ * until then. Excluded slots (heavy club running) are left out.
+ */
+export function runKeysFor(input: Pick<PlanInput, 'runningSessions' | 'mas' | 'week' | 'exclude'>, ignoreExclude = false): RunKey[] {
+  const n = input.runningSessions ?? 2;
+  const exclude = new Set<SlotKey>(ignoreExclude ? [] : (input.exclude ?? []));
+  let pool: RunKey[] = (['interval', 'aerobic', 'tempo'] as RunKey[]).filter((k) => !exclude.has(k));
+  if (input.mas === null || input.week === 12) pool = ['mas-test', ...pool.filter((k) => k !== 'interval')];
+  if (input.mas === null) pool = pool.filter((k) => k !== 'aerobic');
+  return pool.slice(0, n);
+}
+
+/** Three runs a week adds leg load, so other sessions are tailored (see buildWeek). */
+export const heavyRunningWeek = (input: Pick<PlanInput, 'runningSessions'>) => input.runningSessions === 3;
+
+/**
+ * Builds one week's sessions (placed on days by the scheduler):
+ *  - Gym and speed sessions from the coach's sheets are the backbone
+ *    (count = sessionsPerWeek, in priority order).
+ *  - Hip mobility twice (Tue + Thu).
+ *  - 1–3 running sessions on top.
+ * With three runs the extra leg load is accounted for: aerobic capacity is
+ * cut to its first two sets, the plyometric slot uses the lighter Game-Day
+ * Primer, and the strength day is trimmed (accessories first) — the interval
+ * session and the main lifts stay full quality.
+ * Week 1 and week 12 swap the strength day for Testing Day.
  */
 export function buildWeek(input: PlanInput): PlanItem[] {
   const { week, position, wants, sport } = input;
@@ -240,6 +281,7 @@ export function buildWeek(input: PlanInput): PlanItem[] {
   const gk = position === 'goalkeeper';
   const reduced = gk || input.reducedRunning === true;
   const hasGym = input.hasGym !== false;
+  const heavy = heavyRunningWeek(input);
   const exclude = new Set<SlotKey>(input.exclude ?? []);
   if (!hasGym) exclude.add('upper');
 
@@ -251,20 +293,27 @@ export function buildWeek(input: PlanInput): PlanItem[] {
 
   const testing = week === 1 || week === 12;
   const strengthId = !hasGym ? 'pitch-prep' : testing ? 'testing-day' : 'full-body-1';
-  const slots: Slot[] = [
+  const plyoId = heavy ? 'game-day-primer' : week % 2 === 1 || week === 12 ? 'plyometric-day' : 'game-day-primer';
+  const note = (item: PlanItem, change: string | null) => (change ? { ...item, changes: [change, ...item.changes] } : item);
+  const gymSlots: Slot[] = [
     { key: 'speed', build: () => coreItem('speed', speedId, 'Speed', target, week, posGroup) },
-    { key: 'strength', build: () => coreItem('strength', strengthId, strengthId === 'testing-day' ? 'Testing' : 'Strength', strengthId === 'testing-day' ? 60 : target, week) },
-    { key: 'interval', build: () => runItem('interval', 'interval', 'Running', input, reduced) },
+    {
+      key: 'strength',
+      build: () =>
+        strengthId === 'testing-day'
+          ? coreItem('strength', strengthId, 'Testing', 60, week)
+          : note(coreItem('strength', strengthId, 'Strength', heavy ? target - 10 : target, week), heavy ? 'Three runs this week: accessory work trimmed, main lifts kept' : null),
+    },
     { key: 'upper', build: () => coreItem('upper', 'upper-body-pump', 'Upper body', target, week) },
-    { key: 'tempo', build: () => runItem('tempo', 'tempo', 'Running', input, reduced) },
-    { key: 'aerobic', build: () => runItem('aerobic', 'aerobic', 'Running', input, reduced) },
-    { key: 'plyo', build: () => coreItem('plyo', week % 2 === 1 || week === 12 ? 'plyometric-day' : 'game-day-primer', 'Plyometrics', target, week) },
-    { key: 'hips', build: () => coreItem('hips', 'lower-strength-prep', 'Robustness', target, week) },
+    {
+      key: 'plyo',
+      build: () => note(coreItem('plyo', plyoId, 'Plyometrics', target, week), heavy && (week % 2 === 1 || week === 12) ? 'Three runs this week: the lighter Power Primer replaces Plyometric Day' : null),
+    },
     { key: 'speed2', build: () => coreItem('speed2', speedId === 'accel-cod' ? 'max-velocity' : 'accel-cod', 'Speed', target, week) },
   ];
 
-  // Priority: base order, then position, then the player's wants (strongest last so it wins).
-  const order: SlotKey[] = ['speed', 'strength', 'interval', 'upper', 'tempo', 'aerobic', 'plyo', 'hips', 'speed2'];
+  // Gym priority: base order, then position, then the player's wants (strongest last so it wins).
+  const order: SlotKey[] = ['speed', 'strength', 'upper', 'plyo', 'speed2'];
   const promote = (key: SlotKey, to: number) => {
     const i = order.indexOf(key);
     if (i > to) {
@@ -272,30 +321,35 @@ export function buildWeek(input: PlanInput): PlanItem[] {
       order.splice(to, 0, key);
     }
   };
-  if (position === 'midfield') promote('aerobic', 3);
-  if (position === 'half-back-line' || position === 'half-forward-line') promote('tempo', 3);
-  if (position === 'full-forward-line') promote('speed2', 4);
-  if (gk) promote('plyo', 3);
-  if (wants.includes('injury-proofing')) promote('hips', 3);
-  if (wants.includes('strength')) promote('upper', 3);
-  if (wants.includes('engine')) {
-    promote('aerobic', 3);
-    promote('tempo', 4);
-  }
+  if (position === 'full-forward-line') promote('speed2', 2);
+  if (gk) promote('plyo', 2);
+  if (wants.includes('strength')) promote('upper', 2);
   if (wants.includes('speed')) {
-    promote('plyo', 3);
-    promote('speed2', 4);
+    promote('plyo', 2);
+    promote('speed2', 3);
   }
 
-  const count = Math.max(3, Math.min(6, input.sessionsPerWeek));
+  const count = Math.max(2, Math.min(5, input.sessionsPerWeek));
   const items: PlanItem[] = [];
-  // No MAS yet → the 1200 m test comes first; week 12 is the retest.
-  if (input.mas === null) items.push(MAS_TEST_ITEM('No 1200 m result yet — this sets your personal running distances.'));
-  else if (week === 12) items.push(MAS_TEST_ITEM('Week 12 retest — compare with your first result.'));
   for (const key of order) {
     if (items.length >= count) break;
     if (exclude.has(key)) continue;
-    const item = slots.find((s) => s.key === key)!.build();
+    const item = gymSlots.find((x) => x.key === key)!.build();
+    if (item) items.push(item);
+  }
+
+  // Hip mobility twice a week.
+  items.push({ ...coreItem('hips', 'lower-strength-prep', 'Hip mobility', target, week) });
+  items.push({ ...coreItem('hips2', 'lower-strength-prep', 'Hip mobility', target, week) });
+
+  // Running on top.
+  for (const key of runKeysFor(input)) {
+    if (key === 'mas-test') {
+      items.push(MAS_TEST_ITEM(input.mas === null ? 'No 1200 m result yet — this sets your personal running distances.' : 'Week 12 retest — compare with your first result.'));
+      continue;
+    }
+    const cut = key === 'aerobic' && heavy && !reduced;
+    const item = runItem(key, key, 'Running', input, reduced || cut, cut ? 'Three runs this week' : reduced && !gk ? 'Building your running base' : 'Goalkeeper volume');
     if (item) items.push(item);
   }
   return items;
