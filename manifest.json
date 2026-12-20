@@ -1,0 +1,19 @@
+{
+  "name": "FORGE",
+  "short_name": "FORGE",
+  "description": "GAA off-season training",
+  "start_url": "/forge-app/",
+  "scope": "/forge-app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111315",
+  "theme_color": "#111315",
+  "icons": [
+    {
+      "src": "/forge-app/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
