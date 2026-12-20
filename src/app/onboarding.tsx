@@ -319,6 +319,9 @@ export default function Onboarding() {
               <Chip key={n} label={`${n}${n === recommendedSessions(draft) ? ' · rec.' : ''}`} selected={draft.preferredSessions === n} accessibilityLabel={`${n} gym sessions per week`} onPress={() => set('preferredSessions', n)} />
             ))}
           </Row>
+          <Text variant="caption" tone="muted">
+            Hip mobility on Tuesday and Thursday is extra and doesn’t count here. A gym session can go on those days too.
+          </Text>
           <Label text="Running sessions per week" />
           <Row>
             {([1, 2, 3] as const).map((n) => (

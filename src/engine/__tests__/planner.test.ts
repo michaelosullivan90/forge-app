@@ -215,8 +215,9 @@ describe('gym-first week with 1–3 runs', () => {
     expect(runCount(find(w3, 'interval'), 'Interval Running')).toBe(3);
     expect(find(weekOf(p2, 3), 'plyo').title).toMatch(/Plyometric|Plyometrics/);
     expect(find(w3, 'plyo').title).toMatch(/Primer/);
-    const exercises = (s: ReturnType<typeof find>) => s.blocks.flatMap((b) => b.items).filter((i) => i.type === 'exercise').length;
-    const strengthOnly = (p: Profile) => getSessionById(buildProgramme(p, { mas: MAS }), p, 'w6-strength')!;
+    // Strength may share a day with hip mobility now, so count only the strength part's exercises.
+    const exercises = (s: ReturnType<typeof find>) => s.blocks.filter((b) => !/hip/i.test(b.title)).flatMap((b) => b.items).filter((i) => i.type === 'exercise').length;
+    const strengthOnly = (p: Profile) => find(weekOf(p, 6), 'strength');
     expect(exercises(strengthOnly({ ...p3 }))).toBeLessThanOrEqual(exercises(strengthOnly({ ...p2 })));
     expect(buildProgramme(p3, { mas: MAS }).structureNotes.join(' ')).toMatch(/Three runs/);
   });
@@ -247,5 +248,20 @@ describe('gym-first week with 1–3 runs', () => {
     expect(swapped.weeks[2].sessions.find((s) => s.weekday === 0)!.session.title).toBe('My arms');
     expect(swapped.weeks[2].sessions.some((s) => s.session.id === mon.session.id)).toBe(false);
     expect(swapped.weeks[3].sessions.some((s) => s.session.id.includes('cs-bank'))).toBe(false);
+  });
+});
+
+describe('hip mobility is an add-on, not a gym session', () => {
+  test('gym count excludes hip mobility, and gym can share Tue/Thu', () => {
+    const p: Profile = { ...baseProfile, trainingDays: [0, 1, 2, 3, 4, 5, 6], preferredSessions: 4, runningSessions: 2, pathway: 'performance' };
+    const week = buildProgramme(p, { mas: MAS }).weeks[2].sessions;
+    const slots = week.flatMap((s) => s.session.parts ?? [s.session.slot]);
+    const gym = slots.filter((s) => ['speed', 'speed2', 'strength', 'upper', 'plyo'].includes(s));
+    expect(gym.length).toBe(4);
+    expect(slots.filter((s) => s === 'hips' || s === 'hips2').length).toBe(2);
+    const hipDays = week.filter((s) => (s.session.parts ?? [s.session.slot]).some((x) => x === 'hips' || x === 'hips2'));
+    expect(hipDays.map((s) => s.weekday).sort()).toEqual([1, 3]);
+    // With 4 gym sessions, at least one goes on a hip mobility day rather than costing a rest day.
+    expect(hipDays.some((s) => (s.session.parts ?? []).some((x) => gym.includes(x)))).toBe(true);
   });
 });

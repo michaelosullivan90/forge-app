@@ -155,16 +155,18 @@ export const LAYOUT_PENALTIES = {
   /** Training every day of the week. */
   noRestDay: 20,
   sixDays: 3,
-  /** A gym session on a hip mobility day. */
-  shareHipDay: 3,
 } as const;
+
+/** Hip mobility is a short add-on (Tue + Thu), not a training session: it never uses up a day. */
+const ADD_ON = new Set<SlotKey>(['hips', 'hips2']);
+const training = (slots: SlotKey[]) => slots.filter((s) => !ADD_ON.has(s));
 
 /** Order on a shared day: the 1200 m test first (fresh legs), then sprints, running, the gym, mobility last. */
 const DAY_ORDER: SlotKey[] = ['mas-test', 'speed', 'speed2', 'interval', 'aerobic', 'tempo', 'strength', 'upper', 'plyo', 'custom', 'bike', 'recovery', 'hips', 'hips2'];
 
 function scoreLayout(days: SlotKey[][], club: Set<number>, gymDays: Set<number>): number {
   const dayLoad = (d: number): Intensity | null => {
-    const loads = [...(club.has(d) ? (['high'] as Intensity[]) : []), ...days[d].map((s) => SLOT_LOAD[s])];
+    const loads = [...(club.has(d) ? (['high'] as Intensity[]) : []), ...training(days[d]).map((s) => SLOT_LOAD[s])];
     return loads.includes('high') ? 'high' : loads.includes('moderate') ? 'moderate' : loads.length ? 'low' : null;
   };
   const hasRun = (d: number) => days[d].some((s) => RUN_SLOTS.has(s));
@@ -193,7 +195,7 @@ function scoreLayout(days: SlotKey[][], club: Set<number>, gymDays: Set<number>)
       if (others.length === 0 && !gymDays.has(d) && !club.has(d)) score += LAYOUT_PENALTIES.extraDay;
       for (const o of others) score += PAIR_COST[kind][o] ?? 3;
     }
-    if (days[d].length >= 3) score += LAYOUT_PENALTIES.threeSessions;
+    if (training(days[d]).length >= 3) score += LAYOUT_PENALTIES.threeSessions;
   }
   if (used === 7) score += LAYOUT_PENALTIES.noRestDay;
   else if (used === 6) score += LAYOUT_PENALTIES.sixDays;
@@ -202,9 +204,9 @@ function scoreLayout(days: SlotKey[][], club: Set<number>, gymDays: Set<number>)
 
 /**
  * Lays out a full week:
- *  1. Gym/speed sessions go on the player's days, kept apart by load, and
- *     off the hip mobility days unless that saves a rest day.
- *  2. Hip mobility is fixed on its days (Tue + Thu).
+ *  1. Gym/speed sessions go on the player's days, kept apart by load.
+ *  2. Hip mobility is fixed on its days (Tue + Thu). It's an add-on, not a
+ *     training session, so a gym session can share those days.
  *  3. Each run goes on its own free day or alongside a session, whichever
  *     keeps hard days apart, avoids running two days in a row and keeps rest
  *     days — every arrangement is tried and the lowest penalty wins.
@@ -218,13 +220,11 @@ export function layoutWeek(
 ): DayPlan[] {
   const forge = [...new Set(available)].filter((d) => !clubDays.includes(d)).sort((a, b) => a - b);
   const club = new Set<number>(clubDays);
-  const fixedDays = new Set<number>(fixed.map((f) => f.weekday));
   const empty = (): SlotKey[][] => Array.from({ length: 7 }, () => []);
   const withFixed = empty();
   fixed.forEach((f) => withFixed[f.weekday].push(f.slot));
 
-  // 1. Gym days: every arrangement on the player's days, scored with the hip days in place.
-  //    Sharing a day with hip mobility costs a little, so it only happens when it saves a rest day or a clash.
+  // 1. Gym days: every arrangement on the player's days (hip mobility days included).
   const count = Math.min(gym.length, forge.length);
   let gymBest: { score: number; days: SlotKey[][]; gymDays: Set<number> } | null = null;
   for (const daySet of combinations(forge, count)) {
@@ -232,7 +232,7 @@ export function layoutWeek(
       const days = withFixed.map((x) => [...x]);
       daySet.forEach((d, i) => days[d].unshift(order[i]));
       const gymDays = new Set<number>(daySet);
-      const score = scoreLayout(days, club, gymDays) + daySet.filter((d) => fixedDays.has(d)).length * LAYOUT_PENALTIES.shareHipDay;
+      const score = scoreLayout(days, club, gymDays);
       if (!gymBest || score < gymBest.score) gymBest = { score, days, gymDays };
     }
   }

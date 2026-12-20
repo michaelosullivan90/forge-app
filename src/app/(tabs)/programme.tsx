@@ -49,7 +49,7 @@ export default function ProgrammeScreen() {
       <View style={{ gap: spacing.xs }}>
         <Text variant="h1">Programme</Text>
         <Text variant="small" tone="secondary">
-          12-week off-season · {PATHWAY[programme.pathway].label} · {programme.weeks[0].sessions.length} training days/week
+          12-week off-season · {PATHWAY[programme.pathway].label} · {(() => { const ws = weeklyStructure(profile); return `${ws.gym.length} gym + ${ws.runs.length} run${ws.runs.length === 1 ? '' : 's'}/week · hip mobility Tue + Thu`; })()}
         </Text>
       </View>
 
@@ -265,6 +265,9 @@ export default function ProgrammeScreen() {
         <Card>
           <Text variant="label" tone="secondary">
             Gym sessions per week
+          </Text>
+          <Text variant="caption" tone="muted">
+            Hip mobility (Tue + Thu) is extra and doesn’t count. Gym sessions can go on those days too.
           </Text>
           {[2, 3, 4, 5].filter((n) => n <= maxSessionsFor(profile)).map((n) => {
             const opt = weeklyStructure({ ...profile, preferredSessions: n });
