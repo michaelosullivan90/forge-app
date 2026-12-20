@@ -561,7 +561,9 @@ function SignalLine({ signal }: { signal: keyof typeof SIGNAL }) {
       <SignalDot signal={signal} />
       {signal !== 'good' ? (
         <Text variant="caption" tone="muted">
-          Best outdoors with a clear view of the sky.
+          {signal === 'weak'
+            ? 'Low accuracy. Go outdoors with a clear view of the sky. On iPhone, check Precise Location is on: Settings → Privacy & Security → Location Services → Safari Websites.'
+            : 'Best outdoors with a clear view of the sky — the first fix can take up to a minute.'}
         </Text>
       ) : null}
     </View>

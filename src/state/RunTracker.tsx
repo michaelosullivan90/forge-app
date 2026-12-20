@@ -137,6 +137,58 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
     };
   }, [state.status, persist]);
 
+  /** Browser GPS (website / home-screen app): high accuracy, fresh fixes only. */
+  const startWebWatch = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
+        if (!geo) {
+          setErrorMessage('This browser can’t use location.');
+          setAvailability('error');
+          resolve(false);
+          return;
+        }
+        let settled = false;
+        const settle = (ok: boolean) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+        const id = geo.watchPosition(
+          (pos) => {
+            const point: GpsPoint = {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null,
+              speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
+              timestamp: Date.now(), // some phones stamp fixes oddly; arrival time is what the run uses
+            };
+            apply((st) => addPoint(st, point));
+            setNow(Date.now());
+            settle(true);
+          },
+          (err) => {
+            if (err.code === 1) {
+              geo.clearWatch(id);
+              subRef.current = null;
+              setAvailability('denied');
+              settle(false);
+            } else {
+              // No fix yet (indoors, warming up): keep watching, the signal dot shows it.
+              setErrorMessage(err.message || 'Waiting for GPS');
+              settle(true);
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 0 },
+        );
+        subRef.current = { remove: () => geo.clearWatch(id) };
+        // The permission prompt can sit open; carry on once it's answered or after a short wait.
+        setTimeout(() => settle(true), 8000);
+      }),
+    [apply],
+  );
+
   const enable = useCallback(
     async (id: string): Promise<boolean> => {
       if (sessionRef.current && sessionRef.current !== id && stateRef.current.status !== 'idle' && stateRef.current.status !== 'finished') {
@@ -162,6 +214,13 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
       setAvailability('requesting');
       setErrorMessage(null);
       try {
+        if (Platform.OS === 'web') {
+          // On a website, talk to the browser's GPS directly: the location library's
+          // web version doesn't ask for high accuracy and can drop updates.
+          const ok = await startWebWatch();
+          if (ok) setAvailability('ready');
+          return ok;
+        }
         const services = await Location.hasServicesEnabledAsync();
         if (!services) {
           setAvailability('services-off');
@@ -197,7 +256,7 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [apply],
+    [apply, startWebWatch],
   );
 
   const resetRun = () => {
