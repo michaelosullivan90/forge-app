@@ -22,7 +22,12 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "FORGE",
+      "shortName": "FORGE",
+      "themeColor": "#111315",
+      "backgroundColor": "#111315",
+      "description": "GAA off-season training"
     },
     "plugins": [
       "expo-router",
@@ -49,7 +54,8 @@
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "baseUrl": "/forge-app"
     },
     "backgroundColor": "#111315"
   }
